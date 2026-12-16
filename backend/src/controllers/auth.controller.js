@@ -74,25 +74,35 @@ export const signup = async (req, res, next) => {
       });
     }
 
-    // 2. Check for existing user (clear 400 error, not generic 500)
+        // 2. Check for existing user (clear 400 error, not generic 500)
     const normalizedEmail = email.trim().toLowerCase();
     const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
       return res.status(400).json({
         status: 'error',
+        field: 'email',
         message: 'An account with this email address already exists'
       });
     }
 
-    // 3. Create new user
+    // 3. Ensure terms are accepted (frontend sends termsAccepted flag)
+    if (req.body.termsAccepted !== true) {
+      return res.status(400).json({
+        status: 'error',
+        field: 'terms',
+        message: 'You must accept the terms & conditions to register'
+      });
+    }
+
+
+    // Create new user
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
       password,
       onboardingCompleted: false
     });
-
     return await sendAuthResponse(user, 201, res);
   } catch (error) {
     next(error);

@@ -42,15 +42,17 @@ export const verifyRefreshToken = (token) => {
 };
 
 export const getCookieOptions = (isRefresh = false) => {
+  // Always use Strict SameSite for better CSRF protection. Secure flag is set only in production.
   const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    sameSite: 'strict',
     maxAge: isRefresh ? REFRESH_COOKIE_MAX_AGE : ACCESS_COOKIE_MAX_AGE,
     path: '/'
   };
-};
+}; // Removed duplicated fallback getCookieOptions implementation
+
 
 export const sendAuthResponse = async (user, statusCode, res) => {
   const accessToken = generateAccessToken(user._id);

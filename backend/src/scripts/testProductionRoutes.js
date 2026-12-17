@@ -60,6 +60,23 @@ const runTests = async () => {
     assert(loginRes.body.includes('<!DOCTYPE html>') || loginRes.body.includes('<html'), 'Login route must return index.html');
     console.log('  [PASS] SPA Route GET /login successfully returns index.html with HTTP 200');
 
+    console.log('\n[Test 2c] Direct navigation to public authentication and policy routes:');
+    for (const route of [
+      '/signup',
+      '/forgot-password',
+      '/reset-password/test-token',
+      '/verify-email/test-token',
+      '/terms',
+      '/privacy',
+      '/features/dsa-practice'
+    ]) {
+      const routeRes = await fetchUrl(route);
+      assert.strictEqual(routeRes.status, 200, `Expected ${route} to return 200, got ${routeRes.status}`);
+      assert(routeRes.headers['content-type'].includes('text/html'), `${route} must serve the SPA document`);
+      assert(routeRes.body.includes('<!DOCTYPE html>') || routeRes.body.includes('<html'), `${route} must serve index.html`);
+    }
+    console.log('  [PASS] Signup, forgot/reset, verification, Terms, and Privacy routes support direct navigation');
+
     // 2b. Static Assets (e.g. favicon.svg)
     console.log('\n[Test 2b] Static Asset GET /favicon.svg:');
     const assetRes = await fetchUrl('/favicon.svg');
@@ -85,6 +102,16 @@ const runTests = async () => {
     const apiJson = JSON.parse(apiRes.body);
     assert(apiJson.data && Array.isArray(apiJson.data.categories), 'API must return categories array');
     console.log(`  [PASS] API route returns HTTP 200 with ${apiJson.data.categories.length} categories`);
+
+    const generationRes = await fetch(`${baseUrl}/api/questions/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: 'DSA', totalQuestions: 1 })
+    });
+    const generationData = await generationRes.json();
+    assert.strictEqual(generationRes.status, 401, 'Unauthenticated AI generation must return HTTP 401');
+    assert.strictEqual(generationData.code, 'UNAUTHENTICATED', 'AI generation reports an authentication requirement');
+    console.log('  [PASS] AI question generation is protected from anonymous quota use');
 
     // 5. Undefined API Route "/api/unknown-route-xyz"
     console.log('\n[Test 5] Undefined API Route GET /api/unknown-route-xyz:');

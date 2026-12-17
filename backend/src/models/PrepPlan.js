@@ -51,6 +51,7 @@ const prepPlanSchema = new mongoose.Schema({
   startDate: { type: Date, default: Date.now },
   days: [planDaySchema],
   streakCount: { type: Number, default: 0 },
+  activityDates: { type: [Date], default: [] },
   lastActivityDate: { type: Date },
   progressPercentage: { type: Number, default: 0 },
   replanCount: { type: Number, default: 0 }

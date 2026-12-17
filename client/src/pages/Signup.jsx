@@ -29,6 +29,8 @@ const getPasswordStrength = (pw) => {
   return Math.min(score, 100);
 };
 
+const getUtf8ByteLength = (value) => new TextEncoder().encode(value).length;
+
 const Signup = () => {
   const navigate = useNavigate();
   const { signup, isAuthenticated } = useAuth();
@@ -42,6 +44,7 @@ const Signup = () => {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verificationResult, setVerificationResult] = useState(null);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -55,9 +58,13 @@ const Signup = () => {
       newErrors.fullName = 'Full name is required';
     } else if (fullName.trim().length < 2) {
       newErrors.fullName = 'Full name must be at least 2 characters';
+    } else if (fullName.trim().length > 60) {
+      newErrors.fullName = 'Full name cannot exceed 60 characters';
     }
     if (!email.trim()) {
       newErrors.email = 'Email address is required';
+    } else if (email.trim().length > 254) {
+      newErrors.email = 'Email address cannot exceed 254 characters';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       newErrors.email = 'Please enter a valid email address';
     }
@@ -65,6 +72,8 @@ const Signup = () => {
       newErrors.password = 'Password is required';
     } else if (password.length < 8) {
       newErrors.password = 'Password must be at least 8 characters';
+    } else if (getUtf8ByteLength(password) > 72) {
+      newErrors.password = 'Password must be no more than 72 UTF-8 bytes';
     } else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       newErrors.password = 'Password must contain at least one letter and one number';
     }
@@ -92,19 +101,24 @@ const Signup = () => {
     if (!validate()) return;
     setSubmitting(true);
     try {
-      await signup({
+      const result = await signup({
         name: fullName.trim(),
         email: email.trim(),
         password,
         confirmPassword,
         termsAccepted
       });
+      if (result?.emailVerificationRequired) {
+        setVerificationResult(result);
+        return;
+      }
       // Success – navigate to dashboard
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const resp = err.response?.data;
       if (resp && resp.field && resp.message) {
-        setErrors((prev) => ({ ...prev, [resp.field]: resp.message }));
+        const field = resp.field === 'name' ? 'fullName' : resp.field;
+        setErrors((prev) => ({ ...prev, [field]: resp.message }));
       }
       const msg = resp?.message || (err.message === 'Network Error' ? 'Unable to connect to backend server.' : 'Registration failed.');
       setServerError(msg);
@@ -171,6 +185,18 @@ const Signup = () => {
             </div>
             {serverError && (
               <div className="auth-alert-error"><AlertCircle size={18} /><span>{serverError}</span></div>
+            )}
+            {verificationResult && (
+              <div className="auth-alert-success" role="status">
+                <CheckCircle2 size={18} />
+                <div>
+                  <p>{verificationResult.message}</p>
+                  {verificationResult.verificationUrl && (
+                    <p><a className="inline-link" href={verificationResult.verificationUrl}>Open local verification link</a></p>
+                  )}
+                  <p><Link to="/login" className="auth-switch-link">Return to sign in</Link></p>
+                </div>
+              </div>
             )}
             <form onSubmit={handleSubmit} className="auth-form" noValidate>
               {/* Full Name */}
@@ -264,19 +290,23 @@ const Signup = () => {
               <div className="form-group">
                 <label className="checkbox-container">
                   <input
+                    id="terms"
                     type="checkbox"
                     checked={termsAccepted}
                     onChange={(e) => { setTermsAccepted(e.target.checked); if (errors.terms) setErrors(prev => ({ ...prev, terms: '' })); }}
                     className="custom-checkbox"
+                    aria-invalid={errors.terms ? 'true' : 'false'}
+                    aria-describedby={errors.terms ? 'terms-error' : 'policy-draft-help'}
                   />
                   <span className="checkbox-label-text">
-                    I agree to the <Link to="/terms" className="inline-link">Terms of Service</Link> &amp; <Link to="/privacy" className="inline-link">Privacy Policy</Link>
+                    I agree to the <Link to="/terms" className="inline-link">Terms of Service</Link> and acknowledge the <Link to="/privacy" className="inline-link">Privacy Policy</Link>
                   </span>
                 </label>
-                {errors.terms && (<p className="error-text"><AlertCircle size={14} />{errors.terms}</p>) }
+                <p id="policy-draft-help" className="policy-consent-note">The linked policy outlines are drafts pending owner approval. Production signup stays disabled until final policies are published.</p>
+                {errors.terms && (<p id="terms-error" className="error-text"><AlertCircle size={14} />{errors.terms}</p>) }
               </div>
               {/* Submit Button */}
-              <Button type="submit" disabled={submitting} variant="primary" fullWidth>
+              <Button type="submit" disabled={submitting || Boolean(verificationResult)} variant="primary" fullWidth>
                 {submitting ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />

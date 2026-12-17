@@ -105,13 +105,15 @@
   gap: 16px;
 }
 
-.feature-item {
+.feature-item,
+.brand-feature-item {
   display: flex;
   align-items: flex-start;
   gap: 12px;
 }
 
-.feature-icon-box {
+.feature-icon-box,
+.feature-check-icon {
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -169,6 +171,45 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+}
+
+.auth-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.auth-mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text-primary, #f8fafc);
+}
+
+.auth-theme-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--bg-card-subtle, #0b1120);
+  border: 1px solid var(--border-subtle, #1e293b);
+  color: var(--text-secondary, #94a3b8);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.15s);
+}
+
+.auth-theme-toggle:hover {
+  border-color: var(--border-hover, #334155);
+  color: var(--text-primary, #f8fafc);
+  background: var(--bg-subtle, #131d31);
 }
 
 /* Header */
@@ -262,6 +303,11 @@
 
 .form-input.input-error {
   border-color: var(--error, #ef4444);
+}
+
+.form-input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 .password-toggle-btn {
@@ -451,6 +497,13 @@
   text-decoration: underline;
 }
 
+.policy-consent-note {
+  margin: 6px 0 0 28px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
 /* =========================================================================
    Responsive Breakpoints
    ========================================================================= */
@@ -463,6 +516,10 @@
   
   .auth-left {
     display: none;
+  }
+
+  .auth-mobile-brand {
+    display: inline-flex;
   }
 
   .auth-right {

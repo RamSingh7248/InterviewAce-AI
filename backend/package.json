@@ -20,7 +20,10 @@
     "test:bugfixes": "node src/scripts/testBugFixesCameraAndLanguage.js",
     "test:lifecycle": "node src/scripts/testInterviewRoomLifecycle.js",
     "test:feedback": "node src/scripts/testDetailedFeedbackEvaluation.js",
-    "test:production": "node src/scripts/testProductionRoutes.js"
+    "test:production": "node src/scripts/testProductionRoutes.js",
+    "test:production-auth": "node src/scripts/testProductionAuth.js",
+    "test:code-runner": "node src/scripts/testCodeRunnerUnavailable.js",
+    "test:question-security": "node src/scripts/testQuestionAnswerProtection.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -132,13 +132,13 @@ const ForgotPassword = () => {
                   {successData.message || `If an account exists for ${email}, a password reset link has been generated.`}
                 </p>
 
-                {successData.resetLink && (
+                {(successData.resetUrl || successData.resetLink) && (
                   <div style={{ background: 'rgba(0, 0, 0, 0.3)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '8px', padding: '12px 14px', marginBottom: '20px' }}>
                     <div style={{ fontSize: '0.75rem', color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px', fontWeight: 600 }}>
                       Development Mode Reset Link
                     </div>
                     <a 
-                      href={successData.resetLink} 
+                      href={successData.resetUrl || successData.resetLink}
                       style={{ color: '#38bdf8', wordBreak: 'break-all', fontSize: '0.85rem', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
                       <span>Proceed to reset password</span>

@@ -3,6 +3,18 @@ import Question from '../models/Question.js';
 import { INTERVIEW_CATALOG } from '../config/interviewCatalog.js';
 import { SEED_QUESTIONS } from '../data/seedQuestions.js';
 
+// Answer keys are for internal interview evaluation only. Public catalog
+// endpoints must not honor a query parameter that exposes scoring material.
+const PUBLIC_QUESTION_EXCLUDED_FIELDS = [
+  'referenceAnswer',
+  'expectedKeyPoints',
+  'evaluationRubric',
+  'stepByStepExplanation',
+  'practicalExample',
+  'commonMistakes',
+  'suggestedFollowUps'
+];
+
 /**
  * Get all supported interview categories with metadata and question counts
  * GET /api/questions/categories
@@ -123,7 +135,6 @@ export const getQuestions = async (req, res, next) => {
       companyStyle,
       sourceType,
       search,
-      includeAnswers = 'false',
       excludeIds = '', // comma-separated list of already asked questionId values
       page = 1,
       limit = 10
@@ -177,17 +188,11 @@ export const getQuestions = async (req, res, next) => {
     const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
-    // Field projection: Protect reference answers unless explicitly requested by authenticated admin
     const projection = {
       normalizedText: 0,
       __v: 0
     };
-
-    if (includeAnswers !== 'true') {
-      projection.referenceAnswer = 0;
-      projection.expectedKeyPoints = 0;
-      projection.evaluationRubric = 0;
-    }
+    PUBLIC_QUESTION_EXCLUDED_FIELDS.forEach((field) => { projection[field] = 0; });
 
     if (mongoose.connection.readyState !== 1) {
       // Offline fallback: filter from SEED_QUESTIONS
@@ -202,11 +207,7 @@ export const getQuestions = async (req, res, next) => {
       const total = filtered.length;
       const sliced = filtered.slice(skip, skip + limitNum).map(q => {
         const copy = { ...q, _id: q._id || `seed_${Math.random().toString(36).substring(7)}` };
-        if (includeAnswers !== 'true') {
-          delete copy.referenceAnswer;
-          delete copy.expectedKeyPoints;
-          delete copy.evaluationRubric;
-        }
+        PUBLIC_QUESTION_EXCLUDED_FIELDS.forEach((field) => { delete copy[field]; });
         return copy;
       });
 
@@ -257,19 +258,11 @@ export const getQuestions = async (req, res, next) => {
 export const getQuestionById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { includeAnswers = 'false' } = req.query;
-
     const projection = {
       normalizedText: 0,
       __v: 0
     };
-
-    // Candidate protection: omit reference answers by default
-    if (includeAnswers !== 'true') {
-      projection.referenceAnswer = 0;
-      projection.expectedKeyPoints = 0;
-      projection.evaluationRubric = 0;
-    }
+    PUBLIC_QUESTION_EXCLUDED_FIELDS.forEach((field) => { projection[field] = 0; });
 
     const question = await Question.findById(id, projection);
 

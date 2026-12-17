@@ -31,12 +31,20 @@ export const authenticate = async (req, res, next) => {
     const decoded = jwt.verify(token, secret);
 
     // Find authenticated user
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id).select('+sessionVersion');
     if (!user) {
       return res.status(401).json({
         status: 'error',
         code: 'USER_NOT_FOUND',
         message: 'User belonging to this token no longer exists.'
+      });
+    }
+
+    if ((decoded.sv || 0) !== (user.sessionVersion || 0)) {
+      return res.status(401).json({
+        status: 'error',
+        code: 'SESSION_REVOKED',
+        message: 'This session has been revoked. Please log in again.'
       });
     }
 

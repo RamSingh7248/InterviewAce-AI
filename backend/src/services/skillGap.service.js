@@ -350,7 +350,7 @@ export const updateUserSkillProfile = async (userId, customRole = '') => {
       scoreHistory: scoreHistory.slice(-20),
       lastCalculatedAt: new Date()
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 
   return {

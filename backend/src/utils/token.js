@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 
 const ACCESS_TOKEN_EXPIRES_IN = '1h';
@@ -18,14 +19,19 @@ export const getRefreshSecret = () => {
   return process.env.JWT_REFRESH_SECRET || `${getJwtSecret()}_refresh`;
 };
 
-export const generateAccessToken = (userId) => {
-  return jwt.sign({ id: userId }, getJwtSecret(), {
+export const generateAccessToken = (userId, sessionVersion = 0) => {
+  return jwt.sign({ id: userId, sv: sessionVersion }, getJwtSecret(), {
     expiresIn: ACCESS_TOKEN_EXPIRES_IN
   });
 };
 
-export const generateRefreshToken = (userId) => {
-  return jwt.sign({ id: userId }, getRefreshSecret(), {
+export const generateRefreshToken = (userId, remember = true, sessionVersion = 0) => {
+  return jwt.sign({
+    id: userId,
+    remember: remember !== false,
+    sv: sessionVersion,
+    jti: randomUUID()
+  }, getRefreshSecret(), {
     expiresIn: REFRESH_TOKEN_EXPIRES_IN
   });
 };
@@ -41,39 +47,55 @@ export const verifyRefreshToken = (token) => {
   return jwt.verify(token, getRefreshSecret());
 };
 
-export const getCookieOptions = (isRefresh = false) => {
+export const hashRefreshToken = (token) => {
+  return createHash('sha256').update(String(token)).digest('hex');
+};
+
+export const getCookieOptions = (isRefresh = false, remember = true) => {
   // Always use Strict SameSite for better CSRF protection. Secure flag is set only in production.
   const isProd = process.env.NODE_ENV === 'production';
-  return {
+  const options = {
     httpOnly: true,
     secure: isProd,
     sameSite: 'strict',
-    maxAge: isRefresh ? REFRESH_COOKIE_MAX_AGE : ACCESS_COOKIE_MAX_AGE,
     path: '/'
   };
-}; // Removed duplicated fallback getCookieOptions implementation
 
+  if (remember !== false) {
+    options.maxAge = isRefresh ? REFRESH_COOKIE_MAX_AGE : ACCESS_COOKIE_MAX_AGE;
+  }
 
-export const sendAuthResponse = async (user, statusCode, res) => {
-  const accessToken = generateAccessToken(user._id);
-  const refreshToken = generateRefreshToken(user._id);
+  return options;
+};
+
+export const sendAuthResponse = async (user, statusCode, res, { remember = true } = {}) => {
+  const sessionVersion = user.sessionVersion || 0;
+  const accessToken = generateAccessToken(user._id, sessionVersion);
+  const refreshToken = generateRefreshToken(user._id, remember, sessionVersion);
 
   // Store refresh token on user if model instance provided
   if (user && typeof user.save === 'function') {
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashRefreshToken(refreshToken);
     await user.save();
   }
 
-  // Set httpOnly cookies
-  res.cookie('token', accessToken, getCookieOptions(false));
-  res.cookie('refreshToken', refreshToken, getCookieOptions(true));
+  // Set httpOnly cookies (persistent when remember=true, session-scoped when remember=false)
+  res.cookie('token', accessToken, getCookieOptions(false, remember));
+  res.cookie('refreshToken', refreshToken, getCookieOptions(true, remember));
 
-  return res.status(statusCode).json({
+  const response = {
     status: 'success',
-    token: accessToken,
-    accessToken,
     user
-  });
+  };
+
+  // Keep token compatibility for local scripts while production browser sessions
+  // rely on the HttpOnly cookies instead of exposing bearer credentials to JS.
+  if (process.env.NODE_ENV !== 'production') {
+    response.token = accessToken;
+    response.accessToken = accessToken;
+  }
+
+  return res.status(statusCode).json(response);
 };
 
 export const clearAuthCookie = (res) => {
@@ -81,7 +103,7 @@ export const clearAuthCookie = (res) => {
   const baseOptions = {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    sameSite: 'strict',
     path: '/',
     expires: new Date(0),
     maxAge: 0
@@ -98,6 +120,7 @@ export default {
   generateToken,
   verifyAccessToken,
   verifyRefreshToken,
+  hashRefreshToken,
   getCookieOptions,
   sendAuthResponse,
   clearAuthCookie

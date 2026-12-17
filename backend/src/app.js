@@ -13,6 +13,7 @@ import interviewRoutes from './routes/interview.routes.js';
 import questionRoutes from './routes/question.routes.js';
 import skillRoutes from './routes/skill.routes.js';
 import prepPlanRoutes from './routes/prepPlan.routes.js';
+import { isCodeExecutionConfigured } from './services/codeExecution.service.js';
 
 dotenv.config();
 
@@ -89,6 +90,7 @@ app.get('/api/health', (req, res) => {
     service: 'InterviewAce AI Backend API',
     database: dbStatus,
     frontend: frontendReady ? 'ready' : 'missing',
+    codeExecutionAvailable: isCodeExecutionConfigured(),
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString()
   });

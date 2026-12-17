@@ -767,7 +767,7 @@ const ROLE_SUGGESTIONS = {
 const INTERVIEW_MODES = [
   { id: 'mixed', label: 'Mixed Technical', desc: 'Balanced concepts, scenarios, and code' },
   { id: 'conceptual', label: 'Conceptual Deep-Dive', desc: 'Architecture, mechanics & internals' },
-  { id: 'live_coding', label: 'Live Coding', desc: 'Monaco code editor, multi-language execution, Run Code & Submit' },
+  { id: 'live_coding', label: 'Live Coding', desc: 'Monaco editor with execution when an isolated remote runner is configured' },
   { id: 'sql', label: 'SQL & Database Round', desc: 'Queries, optimization & transactions' },
   { id: 'debugging', label: 'Debugging Round', desc: 'Bugs, output prediction & anomalies' },
   { id: 'system_design', label: 'System Design (LLD & HLD)', desc: 'Architecture, trade-offs & microservices' },

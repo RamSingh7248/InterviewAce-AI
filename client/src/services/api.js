@@ -67,14 +67,23 @@ api.interceptors.response.use(
       originalRequest?.url?.includes('/auth/forgot-password') ||
       originalRequest?.url?.includes('/auth/reset-password');
 
-    if (error.response?.status === 401 && !originalRequest?._retry && !isAuthRoute) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest?._retry &&
+      !originalRequest?._skipAuthRefresh &&
+      !isAuthRoute
+    ) {
       if (isRefreshing) {
         // Queue concurrent requests while token refresh is in flight
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
+            if (token) {
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+            } else if (originalRequest.headers?.Authorization) {
+              delete originalRequest.headers.Authorization;
+            }
             return api(originalRequest);
           })
           .catch((err) => Promise.reject(err));
@@ -91,15 +100,15 @@ api.interceptors.response.use(
           { withCredentials: true }
         );
 
-        const newAccessToken = data.accessToken || data.token;
-        if (!newAccessToken) {
-          throw new Error('Refresh response missing access token');
-        }
-
+        const newAccessToken = data.accessToken || data.token || null;
         setAccessToken(newAccessToken);
         processQueue(null, newAccessToken);
 
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        if (newAccessToken) {
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        } else if (originalRequest.headers?.Authorization) {
+          delete originalRequest.headers.Authorization;
+        }
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);

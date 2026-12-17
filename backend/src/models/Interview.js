@@ -9,6 +9,34 @@ const exampleSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const evaluationSchema = new mongoose.Schema(
+  {
+    overallScore: { type: Number, min: 0, max: 10 },
+    score: { type: Number, min: 0, max: 10 },
+    score100: { type: Number, min: 0, max: 100 },
+    evaluationStatus: {
+      type: String,
+      enum: ['pending', 'evaluating', 'evaluated', 'empty', 'skipped', 'too_short', 'failed']
+    },
+    verdict: {
+      type: String,
+      enum: ['correct', 'partially_correct', 'incorrect', 'unclear', 'empty']
+    }
+  },
+  { _id: false, strict: false }
+);
+
+const dimensionScoresSchema = new mongoose.Schema(
+  {
+    technicalAccuracy: { type: Number, min: 0, max: 10 },
+    completeness: { type: Number, min: 0, max: 10 },
+    depth: { type: Number, min: 0, max: 10 },
+    clarity: { type: Number, min: 0, max: 10 },
+    communication: { type: Number, min: 0, max: 10 }
+  },
+  { _id: false }
+);
+
 const questionSchema = new mongoose.Schema(
   {
     questionId: {
@@ -174,185 +202,7 @@ const questionSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
-    evaluation: {
-      overallScore: {
-        type: Number,
-        min: 0,
-        max: 10
-      },
-      score: {
-        type: Number,
-        min: 0,
-        max: 10
-      },
-      score100: {
-        type: Number,
-        min: 0,
-        max: 100
-      },
-      scores: {
-        technicalAccuracy: { type: Number, default: 0 },
-        completeness: { type: Number, default: 0 },
-        depth: { type: Number, default: 0 },
-        clarity: { type: Number, default: 0 },
-        communication: { type: Number, default: 0 }
-      },
-      evaluationStatus: {
-        type: String,
-        enum: ['pending', 'evaluating', 'evaluated', 'empty', 'skipped', 'too_short', 'failed'],
-        default: 'evaluated'
-      },
-      verdict: {
-        type: String,
-        enum: ['correct', 'partially_correct', 'incorrect', 'unclear', 'empty'],
-        default: 'partially_correct'
-      },
-      depthRating: {
-        type: String,
-        default: ''
-      },
-      accuracyRating: {
-        type: String,
-        default: ''
-      },
-      feedback: {
-        type: String,
-        trim: true
-      },
-      keyPointsCovered: [{
-        type: String,
-        trim: true
-      }],
-      keyPointsMissed: [{
-        type: String,
-        trim: true
-      }],
-      strengths: [{
-        type: String,
-        trim: true
-      }],
-      mistakes: [{
-        type: String,
-        trim: true
-      }],
-      improvements: [{
-        type: String,
-        trim: true
-      }],
-      betterAnswer: {
-        type: String,
-        trim: true,
-        default: ''
-      },
-      confidence: {
-        type: Number,
-        min: 0,
-        max: 1,
-        default: 0.85
-      },
-      evaluatorLabel: {
-        type: String,
-        default: 'AI Evaluation',
-        trim: true
-      },
-      isFallback: {
-        type: Boolean,
-        default: false
-      },
-      missingConcepts: [{
-        type: String,
-        trim: true
-      }],
-      incorrectStatements: [{
-        type: String,
-        trim: true
-      }],
-      corrections: [{
-        type: String,
-        trim: true
-      }],
-      suggestions: [{
-        type: String,
-        trim: true
-      }],
-      idealAnswer: {
-        type: String,
-        trim: true
-      },
-      practicalExample: {
-        type: String,
-        trim: true
-      },
-      followUpQuestions: [{
-        type: String,
-        trim: true
-      }],
-      revisionTopics: [{
-        type: String,
-        trim: true
-      }],
-      dimensions: {
-        technicalCorrectness: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        },
-        relevance: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        },
-        conceptualUnderstanding: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        },
-        completeness: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        },
-        explanationClarity: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        },
-        practicalApplication: {
-          score: { type: Number, default: 0 },
-          maxScore: { type: Number, default: 10 },
-          feedback: { type: String, default: '' }
-        }
-      },
-      codeReview: {
-        correctnessScore: { type: Number, default: 0 },
-        timeComplexity: { type: String, default: '' },
-        spaceComplexity: { type: String, default: '' },
-        edgeCasesHandled: [{ type: String }],
-        edgeCasesMissed: [{ type: String }],
-        readabilityScore: { type: Number, default: 0 },
-        reviewScore: { type: Number, default: 0 },
-        strengths: [{ type: String }],
-        improvements: [{ type: String }],
-        betterApproach: { type: String, default: '' }
-      },
-      testsPassed: { type: Number, default: 0 },
-      totalTests: { type: Number, default: 0 },
-      hintsUsed: { type: Number, default: 0 },
-      hintPenalty: { type: Number, default: 0 },
-      executionOutput: { type: String, default: '' },
-      executionStderr: { type: String, default: '' },
-      runtimeMs: { type: Number, default: 0 },
-      voiceMetrics: {
-        wpm: { type: Number, default: 0 },
-        wordsCount: { type: Number, default: 0 },
-        durationSeconds: { type: Number, default: 0 },
-        fillerWordsCount: { type: Number, default: 0 },
-        fillerWords: [{ type: String }],
-        pauseCount: { type: Number, default: 0 },
-        paceAssessment: { type: String, default: '' },
-        clarityTip: { type: String, default: '' }
-      }
-    },
+    evaluation: { type: evaluationSchema, default: undefined },
     voiceMetrics: {
       wpm: { type: Number, default: 0 },
       wordsCount: { type: Number, default: 0 },
@@ -524,19 +374,14 @@ const interviewSchema = new mongoose.Schema(
     questions: [questionSchema],
     finalScore: {
       type: Number,
-      default: 0
+      min: 0,
+      max: 100
     },
     feedbackSummary: {
       type: String,
       default: ''
     },
-    dimensionScores: {
-      technicalAccuracy: { type: Number, default: 0 },
-      completeness: { type: Number, default: 0 },
-      depth: { type: Number, default: 0 },
-      clarity: { type: Number, default: 0 },
-      communication: { type: Number, default: 0 }
-    },
+    dimensionScores: { type: dimensionScoresSchema, default: undefined },
     topStrengths: [{
       type: String,
       trim: true

@@ -1,25 +1,26 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import api from '../services/api';
 import UserMenu from '../components/UserMenu';
+import DashboardSidebar from '../components/DashboardSidebar';
 import OnboardingModal from '../components/OnboardingModal';
 import Button from '../components/ui/Button';
+import { normalizePrepPlanResponse } from '../utils/dashboard';
+import { DASHBOARD_NAV_ITEMS } from '../utils/dashboardNavigation';
 import { 
   Sparkles, 
   Award, 
-  CheckCircle2,
   ArrowRight, 
   TrendingUp,
   Clock,
-  Layers,
   ChevronRight,
   Target,
   Calendar,
   CheckSquare,
   Square,
   Flame,
-  BookOpen,
   Code2,
   Play,
   RotateCcw,
@@ -27,44 +28,49 @@ import {
   AlertCircle,
   BarChart3,
   Compass,
-  Zap,
   Menu,
-  X
+  X,
+  Search,
+  Bell,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [stats, setStats] = useState({ completedCount: 0, averageScore: null, recent: [] });
   const [skillOverview, setSkillOverview] = useState(null);
   const [currentPlan, setCurrentPlan] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
+  const [dsaTopics, setDsaTopics] = useState([]);
+  const [recommendedProblems, setRecommendedProblems] = useState([]);
   const [togglingTaskId, setTogglingTaskId] = useState(null);
   const [discardingSession, setDiscardingSession] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
-
-  // Check if onboarding is needed
-  useEffect(() => {
-    if (user && user.onboardingCompleted === false) {
-      setShowOnboarding(true);
-    }
-  }, [user]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [dateSeed] = useState(() => new Date().toISOString().slice(0, 10).split('').reduce((total, char) => total + char.charCodeAt(0), 0));
+  const showOnboarding = user?.onboardingCompleted === false && !onboardingDismissed;
 
   const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
-      const [statsRes, skillsRes, planRes, inProgressRes] = await Promise.allSettled([
+      const [statsRes, skillsRes, planRes, inProgressRes, topicsRes, problemsRes] = await Promise.allSettled([
         api.get('/interviews/stats'),
         api.get('/skills/overview'),
         api.get('/prep-plan/current'),
-        api.get('/interviews?status=in_progress&limit=1')
+        api.get('/interviews?status=in_progress&limit=1'),
+        api.get('/questions/topics?category=DSA'),
+        api.get('/questions?category=DSA&limit=10')
       ]);
+
+      const dashboardResponses = [statsRes, skillsRes, planRes, inProgressRes, topicsRes, problemsRes];
+      const hasRequestFailures = dashboardResponses.some((result) => result.status === 'rejected');
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.data?.status === 'success') {
         setStats(statsRes.value.data.stats || { completedCount: 0, averageScore: null, recent: [] });
@@ -75,12 +81,21 @@ export default function Dashboard() {
       }
 
       if (planRes.status === 'fulfilled' && planRes.value?.data?.status === 'success') {
-        setCurrentPlan(planRes.value.data.plan || null);
+        setCurrentPlan(normalizePrepPlanResponse(planRes.value.data));
       }
 
       if (inProgressRes.status === 'fulfilled' && inProgressRes.value?.data?.status === 'success') {
         const inProg = inProgressRes.value.data.interviews?.[0];
         setActiveSession(inProg || null);
+      }
+      if (topicsRes.status === 'fulfilled' && topicsRes.value?.data?.status === 'success') {
+        setDsaTopics(Array.isArray(topicsRes.value.data.topics) ? topicsRes.value.data.topics : []);
+      }
+      if (problemsRes.status === 'fulfilled' && problemsRes.value?.data?.status === 'success') {
+        setRecommendedProblems(problemsRes.value.data.data?.questions || []);
+      }
+      if (hasRequestFailures) {
+        setError('Some dashboard information could not be loaded. Please retry to refresh it.');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load dashboard data. Please try again.');
@@ -90,24 +105,26 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    fetchDashboardData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchDashboardData();
+    });
+    return () => { active = false; };
   }, [fetchDashboardData]);
 
   // Handle Prep Plan task toggling
   const handleTogglePlanTask = async (taskId, currentStatus) => {
     if (!currentPlan) return;
-    const targetDayNumber = currentPlan.currentDay || 1;
     setTogglingTaskId(taskId);
     try {
       const res = await api.put(`/prep-plan/tasks/${taskId}/toggle`, {
-        dayNumber: targetDayNumber,
         completed: !currentStatus
       });
       if (res.data?.status === 'success') {
-        setCurrentPlan(res.data.plan);
+        setCurrentPlan(normalizePrepPlanResponse(res.data));
       }
     } catch (err) {
-      console.warn('Failed to toggle prep task:', err.message);
+      setError(err.response?.data?.message || 'Could not update that preparation task. Please try again.');
     } finally {
       setTogglingTaskId(null);
     }
@@ -121,7 +138,7 @@ export default function Dashboard() {
       await api.delete(`/interviews/${sessionId}`);
       setActiveSession(null);
     } catch (err) {
-      console.warn('Failed to discard session:', err.message);
+      setError(err.response?.data?.message || 'Could not discard that interview. Please try again.');
     } finally {
       setDiscardingSession(false);
     }
@@ -155,7 +172,23 @@ export default function Dashboard() {
     return "💡 Keep pushing! Targeted revision of missed concepts will quickly boost your scores.";
   };
 
-  const streakDays = currentPlan?.streakDays || (stats.completedCount > 0 ? Math.min(stats.completedCount, 3) : 0);
+  const streakDays = currentPlan?.streakDays ?? 0;
+  const todayPlanDay = currentPlan?.schedule?.find((day) => day.dayNumber === currentPlan.currentDay) || currentPlan?.schedule?.[0];
+  const pendingPlanTasks = (todayPlanDay?.tasks || []).filter((task) => !task.isCompleted);
+  const completedTodayTasks = (todayPlanDay?.tasks || []).filter((task) => task.isCompleted).length;
+  const dailyGoalProgress = todayPlanDay?.tasks?.length
+    ? Math.round((completedTodayTasks / todayPlanDay.tasks.length) * 100)
+    : 0;
+  const problemOfTheDay = recommendedProblems.length ? recommendedProblems[dateSeed % recommendedProblems.length] : null;
+  const recommendedProblemList = recommendedProblems.filter((problem) => problem._id !== problemOfTheDay?._id).slice(0, 3);
+  const earnedAchievements = [
+    ...(stats.completedCount > 0 ? [{ title: 'First Interview', detail: 'Completed an AI mock interview.' }] : []),
+    ...(streakDays >= 3 ? [{ title: 'Three Day Streak', detail: 'Studied on three consecutive days.' }] : []),
+    ...(currentPlan?.progressPercentage === 100 ? [{ title: 'Plan Complete', detail: 'Completed every task in your current study plan.' }] : [])
+  ];
+  const searchMatches = globalSearch.trim()
+    ? DASHBOARD_NAV_ITEMS.filter((item) => item.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).slice(0, 6)
+    : [];
   const readinessPercent = skillOverview?.overallScore ?? (stats.averageScore ? Math.round(stats.averageScore * 0.95) : null);
 
   // Score trend data
@@ -171,10 +204,10 @@ export default function Dashboard() {
       transition: 'background-color 0.15s ease, color 0.15s ease'
     }}>
       {/* Onboarding Modal */}
-      <OnboardingModal isOpen={showOnboarding} onClose={() => setShowOnboarding(false)} />
+      <OnboardingModal isOpen={showOnboarding} onClose={() => setOnboardingDismissed(true)} />
 
       {/* Main Top Header */}
-      <header style={{
+      <header className="dashboard-header" style={{
         backgroundColor: 'var(--bg-surface, #111827)',
         borderBottom: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))',
         padding: '0 24px',
@@ -187,9 +220,10 @@ export default function Dashboard() {
         zIndex: 100
       }}>
         {/* Left: Brand Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
+        <div className="dashboard-header-brand" style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
           <Link 
             to="/dashboard" 
+            className="dashboard-brand-link"
             style={{ 
               display: 'flex', 
               alignItems: 'center', 
@@ -210,7 +244,7 @@ export default function Dashboard() {
             }}>
               <Sparkles size={17} />
             </div>
-            <span style={{ 
+            <span className="dashboard-brand-label" style={{
               fontSize: '1.15rem', 
               fontWeight: 700, 
               color: 'var(--text-primary, #ffffff)', 
@@ -220,44 +254,99 @@ export default function Dashboard() {
             </span>
           </Link>
 
-          {/* Center Navigation Links (Desktop) */}
-          <nav className="desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {[
-              { label: 'Dashboard', path: '/dashboard', active: location.pathname === '/dashboard' },
-              { label: 'New Interview', path: '/interview/setup', active: location.pathname === '/interview/setup' && !location.search.includes('live_coding') },
-              { label: 'History', path: '/history', active: location.pathname === '/history' },
-              { label: 'Skill Gap', path: '/skills', active: location.pathname === '/skills' },
-              { label: 'Prep Plan', path: '/plan', active: location.pathname === '/plan' },
-              { label: 'Coding Practice', path: '/interview/setup?mode=live_coding', active: location.search.includes('live_coding') }
-            ].map((item) => (
-              <Link
-                key={item.label}
-                to={item.path}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  fontSize: '0.86rem',
-                  fontWeight: item.active ? 600 : 500,
-                  color: item.active ? 'var(--primary, #3b82f6)' : 'var(--text-secondary, #9ca3af)',
-                  backgroundColor: item.active ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                  textDecoration: 'none',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+        </div>
+
+        <div className="dashboard-global-search">
+          <button
+            type="button"
+            className="dashboard-search-trigger"
+            aria-label="Focus section search"
+            onClick={() => document.getElementById('dashboard-search-input')?.focus()}
+          >
+            <Search size={17} aria-hidden="true" />
+          </button>
+          <input
+            id="dashboard-search-input"
+            value={globalSearch}
+            onChange={(event) => setGlobalSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && searchMatches[0]) {
+                navigate(searchMatches[0].to);
+                setGlobalSearch('');
+              }
+              if (event.key === 'Escape') setGlobalSearch('');
+            }}
+            placeholder="Search sections"
+            aria-label="Search InterviewAce sections"
+            aria-expanded={Boolean(globalSearch && searchMatches.length)}
+            aria-controls="dashboard-search-results"
+          />
+          {globalSearch && (
+            <div id="dashboard-search-results" className="dashboard-search-results" role="listbox" aria-label="Matching sections">
+              {searchMatches.length ? searchMatches.map((item) => (
+                <button
+                  type="button"
+                  key={item.feature}
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => {
+                    navigate(item.to);
+                    setGlobalSearch('');
+                  }}
+                >
+                  <span>{item.label}</span><ArrowRight size={14} />
+                </button>
+              )) : <p>No matching sections.</p>}
+            </div>
+          )}
         </div>
 
         {/* Right: User Menu & Mobile Trigger */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div className="dashboard-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className="dashboard-header-action-wrap">
+            <button
+              type="button"
+              className="dashboard-header-icon-button"
+              aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            >
+              {resolvedTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+          </div>
+          <div className="dashboard-header-action-wrap">
+            <button
+              type="button"
+              className="dashboard-header-icon-button"
+              aria-label={`Study reminders${pendingPlanTasks.length ? `, ${pendingPlanTasks.length} pending tasks` : ''}`}
+              aria-expanded={notificationOpen}
+              aria-haspopup="dialog"
+              onClick={() => setNotificationOpen((open) => !open)}
+            >
+              <Bell size={18} />
+              {pendingPlanTasks.length > 0 && <span className="dashboard-notification-count">{pendingPlanTasks.length}</span>}
+            </button>
+            {notificationOpen && (
+              <div className="dashboard-notification-panel" role="dialog" aria-label="Study reminders">
+                <h2>Today’s study tasks</h2>
+                {pendingPlanTasks.length ? (
+                  <>
+                    <p>{pendingPlanTasks.length} task{pendingPlanTasks.length === 1 ? '' : 's'} left in your plan.</p>
+                    {pendingPlanTasks.slice(0, 4).map((task) => (
+                      <button key={task.taskId} type="button" onClick={() => { setNotificationOpen(false); navigate('/plan'); }}>
+                        <span>{task.title}</span><ArrowRight size={14} />
+                      </button>
+                    ))}
+                  </>
+                ) : <p>No pending study tasks for today.</p>}
+              </div>
+            )}
+          </div>
           <UserMenu />
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="mobile-menu-btn"
             style={{
-              display: 'none',
               background: 'none',
               border: 'none',
               color: 'var(--text-primary, #fff)',
@@ -273,7 +362,7 @@ export default function Dashboard() {
 
       {/* Mobile Nav Dropdown */}
       {mobileMenuOpen && (
-        <div style={{
+        <div className="dashboard-mobile-nav" style={{
           backgroundColor: 'var(--bg-surface, #111827)',
           borderBottom: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))',
           padding: '12px 20px',
@@ -281,17 +370,10 @@ export default function Dashboard() {
           flexDirection: 'column',
           gap: '8px'
         }}>
-          {[
-            { label: 'Dashboard', path: '/dashboard' },
-            { label: 'New Interview', path: '/interview/setup' },
-            { label: 'History', path: '/history' },
-            { label: 'Skill Gap', path: '/skills' },
-            { label: 'Prep Plan', path: '/plan' },
-            { label: 'Coding Practice', path: '/interview/setup?mode=live_coding' }
-          ].map((item) => (
+          {DASHBOARD_NAV_ITEMS.map((item) => (
             <Link
-              key={item.label}
-              to={item.path}
+              key={item.feature}
+              to={item.to}
               onClick={() => setMobileMenuOpen(false)}
               style={{
                 padding: '8px 12px',
@@ -307,8 +389,10 @@ export default function Dashboard() {
         </div>
       )}
 
+      <div className="dashboard-shell">
+        <DashboardSidebar />
       {/* Main Container */}
-      <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '28px 20px 60px 20px' }}>
+      <main className="dashboard-main" style={{ maxWidth: '1120px', width: '100%', margin: '0 auto', padding: '28px 20px 60px 20px' }}>
         
         {/* Real Error State */}
         {error && (
@@ -328,7 +412,7 @@ export default function Dashboard() {
               <AlertCircle size={20} />
               <span style={{ fontSize: '0.9rem' }}>{error}</span>
             </div>
-            <Button size="sm" variant="outline" onClick={fetchDashboardData}>
+            <Button size="sm" variant="outline" onClick={() => { setError(''); setLoading(true); fetchDashboardData(); }}>
               <RotateCcw size={14} /> Retry
             </Button>
           </div>
@@ -718,29 +802,30 @@ export default function Dashboard() {
                                   padding: '7px 10px'
                                 }}
                               >
-                                <div 
-                                  onClick={() => handleTogglePlanTask(task.taskId, task.completed)}
-                                  style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', flex: 1, minWidth: 0 }}
-                                >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
                                   <button
                                     type="button"
                                     disabled={togglingTaskId === task.taskId}
+                                    onClick={() => handleTogglePlanTask(task.taskId, task.isCompleted)}
+                                    aria-label={`${task.isCompleted ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
                                     style={{
                                       background: 'none',
                                       border: 'none',
                                       padding: 0,
                                       cursor: 'pointer',
-                                      color: task.completed ? '#10b981' : 'var(--text-muted, #9ca3af)',
+                                      color: task.isCompleted ? '#10b981' : 'var(--text-muted, #9ca3af)',
                                       display: 'flex',
                                       alignItems: 'center'
                                     }}
                                   >
-                                    {task.completed ? <CheckSquare size={16} /> : <Square size={16} />}
+                                    {togglingTaskId === task.taskId
+                                      ? <span aria-hidden="true">…</span>
+                                      : task.isCompleted ? <CheckSquare size={16} /> : <Square size={16} />}
                                   </button>
                                   <span style={{
                                     fontSize: '0.82rem',
-                                    color: task.completed ? 'var(--text-muted, #9ca3af)' : 'var(--text-primary, #fff)',
-                                    textDecoration: task.completed ? 'line-through' : 'none',
+                                    color: task.isCompleted ? 'var(--text-muted, #9ca3af)' : 'var(--text-primary, #fff)',
+                                    textDecoration: task.isCompleted ? 'line-through' : 'none',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
                                     whiteSpace: 'nowrap'
@@ -748,9 +833,9 @@ export default function Dashboard() {
                                     {task.title}
                                   </span>
                                 </div>
-                                {task.deepLinkConfig?.category && !task.completed && (
+                                {task.deepLink && !task.isCompleted && (
                                   <Link
-                                    to={`/interview/setup?category=${encodeURIComponent(task.deepLinkConfig.category)}`}
+                                    to={task.deepLink}
                                     style={{
                                       fontSize: '0.72rem',
                                       color: '#38bdf8',
@@ -1136,6 +1221,133 @@ export default function Dashboard() {
               </div>
             )}
 
+            <section className="dashboard-discovery-grid" aria-label="Learning overview">
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Pick up a topic</p>
+                    <h2>Popular DSA topics</h2>
+                  </div>
+                  <Link to="/interview/setup?category=DSA" aria-label="Browse DSA topics"><ArrowRight size={17} /></Link>
+                </div>
+                {dsaTopics.length ? (
+                  <div className="dashboard-topic-grid">
+                    {dsaTopics.slice(0, 4).map((topic) => (
+                      <Link
+                        key={topic}
+                        to={`/interview/setup?category=DSA&topic=${encodeURIComponent(topic)}`}
+                        className="dashboard-topic-link"
+                      >
+                        <span>{topic}</span><ArrowRight size={14} />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dashboard-empty-inline">DSA topics are unavailable right now. Retry the dashboard to reload the question catalog.</p>
+                )}
+              </div>
+
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Today’s plan</p>
+                    <h2>Daily learning goal</h2>
+                  </div>
+                  <Calendar size={18} color="var(--primary-text)" />
+                </div>
+                {currentPlan && todayPlanDay?.tasks?.length ? (
+                  <>
+                    <div className="dashboard-goal-summary">
+                      <strong>{completedTodayTasks} of {todayPlanDay.tasks.length}</strong>
+                      <span>tasks completed</span>
+                    </div>
+                    <div className="dashboard-goal-progress" role="progressbar" aria-label="Today’s task completion" aria-valuenow={dailyGoalProgress} aria-valuemin="0" aria-valuemax="100">
+                      <span style={{ width: `${dailyGoalProgress}%` }} />
+                    </div>
+                    <Link className="dashboard-inline-link" to="/plan">Open study planner <ArrowRight size={14} /></Link>
+                  </>
+                ) : (
+                  <>
+                    <p className="dashboard-empty-inline">Create a study plan to set a daily learning goal.</p>
+                    <Link className="dashboard-inline-link" to="/plan">Create a study plan <ArrowRight size={14} /></Link>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="dashboard-discovery-grid" aria-label="Recommended practice">
+              <div className="dashboard-feature-card dashboard-problem-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">From the question bank</p>
+                    <h2>Problem of the Day</h2>
+                  </div>
+                  <span className="dashboard-difficulty">{problemOfTheDay?.difficulty || 'DSA'}</span>
+                </div>
+                {problemOfTheDay ? (
+                  <>
+                    <p className="dashboard-problem-title">{problemOfTheDay.questionText}</p>
+                    <p className="dashboard-problem-meta">{problemOfTheDay.topic || 'Data Structures and Algorithms'}</p>
+                    <Link
+                      className="dashboard-inline-link"
+                      to={`/interview/setup?category=DSA&topic=${encodeURIComponent(problemOfTheDay.topic || 'DSA')}`}
+                    >
+                      Practice this topic <ArrowRight size={14} />
+                    </Link>
+                  </>
+                ) : (
+                  <p className="dashboard-empty-inline">No DSA questions are available in the question bank yet.</p>
+                )}
+              </div>
+
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Based on the DSA question bank</p>
+                    <h2>Recommended problems</h2>
+                  </div>
+                  <Code2 size={18} color="var(--primary-text)" />
+                </div>
+                {recommendedProblemList.length ? (
+                  <div className="dashboard-recommendation-list">
+                    {recommendedProblemList.map((problem) => (
+                      <Link
+                        key={problem._id}
+                        to={`/interview/setup?category=DSA&topic=${encodeURIComponent(problem.topic || 'DSA')}`}
+                      >
+                        <span><strong>{problem.topic || 'DSA practice'}</strong><small>{problem.difficulty || 'Practice'} · Question bank</small></span>
+                        <ChevronRight size={15} />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dashboard-empty-inline">Recommended coding prompts will appear when the DSA bank has available questions.</p>
+                )}
+              </div>
+            </section>
+
+            <section className="dashboard-feature-card dashboard-achievements-card" aria-label="Achievements">
+              <div className="dashboard-card-heading">
+                <div>
+                  <p className="dashboard-card-eyebrow">Earned from your activity</p>
+                  <h2>Achievements</h2>
+                </div>
+                <Award size={19} color="var(--primary-text)" />
+              </div>
+              {earnedAchievements.length ? (
+                <div className="dashboard-achievement-list">
+                  {earnedAchievements.map((achievement) => (
+                    <div key={achievement.title} className="dashboard-achievement-item">
+                      <span><Award size={16} /></span>
+                      <div><strong>{achievement.title}</strong><small>{achievement.detail}</small></div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="dashboard-empty-inline">Complete a mock interview, a study streak, or your current plan to earn your first achievement.</p>
+              )}
+            </section>
+
             {/* Quick Actions Footer Bar */}
             <section style={{
               display: 'flex',
@@ -1171,6 +1383,7 @@ export default function Dashboard() {
         )}
 
       </main>
+      </div>
     </div>
   );
 }

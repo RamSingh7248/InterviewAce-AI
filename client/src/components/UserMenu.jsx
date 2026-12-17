@@ -10,7 +10,6 @@ import {
   Sun, 
   Moon, 
   Monitor,
-  Check,
   Target,
   History,
   Calendar
@@ -51,7 +50,7 @@ export const UserMenu = () => {
   const handleSignOut = async () => {
     setIsOpen(false);
     await logout();
-    navigate('/login');
+    navigate('/login', { replace: true, state: { logoutMessage: 'Signed out successfully.' } });
   };
 
   const getInitials = (name) => {
@@ -64,9 +63,10 @@ export const UserMenu = () => {
   const initials = getInitials(user?.name);
 
   return (
-    <div style={{ position: 'relative' }} ref={menuRef}>
+    <div className="dashboard-user-menu" style={{ position: 'relative' }} ref={menuRef}>
       {/* Trigger Button */}
       <button
+        className="dashboard-user-menu-trigger"
         type="button"
         onClick={() => setIsOpen(prev => !prev)}
         aria-expanded={isOpen}
@@ -104,7 +104,7 @@ export const UserMenu = () => {
           {initials}
         </div>
 
-        <span style={{ 
+        <span className="dashboard-user-menu-name" style={{
           fontWeight: 500, 
           fontSize: '0.86rem', 
           color: 'var(--text-primary)', 
@@ -117,6 +117,7 @@ export const UserMenu = () => {
         </span>
 
         <ChevronDown 
+          className="dashboard-user-menu-chevron"
           size={14} 
           style={{ 
             color: 'var(--text-muted)',

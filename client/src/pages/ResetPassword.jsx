@@ -16,6 +16,8 @@ import Button from '../components/ui/Button';
 import api from '../services/api';
 import '../styles/auth.css';
 
+const getUtf8ByteLength = (value) => new TextEncoder().encode(value).length;
+
 const ResetPassword = () => {
   const { token } = useParams();
   const navigate = useNavigate();
@@ -35,6 +37,8 @@ const ResetPassword = () => {
       newErrors.password = 'New password is required';
     } else if (password.length < 8) {
       newErrors.password = 'Password must be at least 8 characters';
+    } else if (getUtf8ByteLength(password) > 72) {
+      newErrors.password = 'Password must be no more than 72 UTF-8 bytes';
     } else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       newErrors.password = 'Password must contain at least one letter and one number';
     }

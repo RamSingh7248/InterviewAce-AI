@@ -14,10 +14,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 import CodingProblem from '../models/CodingProblem.js';
 import User from '../models/User.js';
 import Interview from '../models/Interview.js';
-import SkillProfile from '../models/SkillProfile.js';
-import PrepPlan from '../models/PrepPlan.js';
 import { runCode, getCodeRunner } from '../services/codeRunner.service.js';
-import { reviewCodeSubmission } from '../services/ai.service.js';
 import {
   createInterview,
   revealCodeHint,
@@ -44,6 +41,13 @@ async function run() {
   console.log('Connected to MongoDB.\n');
 
   try {
+    // This suite verifies fail-closed behavior. Never let a developer machine's
+    // runner configuration turn this into an unreviewed execution test.
+    delete process.env.JUDGE0_API_URL;
+    delete process.env.JUDGE0_URL;
+    delete process.env.JUDGE0_API_KEY;
+    delete process.env.JUDGE0_KEY;
+
     // 1. Verify Coding Problem Collection
     console.log('TEST 1: Verify Coding Problem Bank');
     const problemCount = await CodingProblem.countDocuments();
@@ -60,16 +64,16 @@ async function run() {
     // 2. Test Secure Code Runner Isolation (No host execution)
     console.log('\nTEST 2: Secure Code Runner & Sandboxing');
     process.env.CODE_RUNNER_PROVIDER = 'mock';
-    const mockRunner = getCodeRunner();
-    assert(mockRunner.name === 'mock', 'Mock code runner selected when configured');
+    const unconfiguredRunner = getCodeRunner();
+    assert(!unconfiguredRunner.isConfigured(), 'Mock mode is never treated as an isolated code runner');
 
     const execResult = await runCode({
       code: 'function twoSum() { return [0, 1]; }',
       language: 'javascript',
       stdin: '2 7 11 15\n9'
     });
-    assert(execResult.status === 'success', 'Code runner successfully returned execution result');
-    assert(execResult.provider === 'mock', 'Execution ran safely inside isolated provider');
+    assert(execResult.status === 'no_provider', 'Code runner refuses to execute without a real isolated provider');
+    assert(execResult.provider === 'none', 'Unavailable execution is reported without claiming a provider');
 
     // Test output truncation
     const longInput = 'x'.repeat(20000);
@@ -78,24 +82,7 @@ async function run() {
       language: 'javascript',
       stdin: longInput
     });
-    assert(truncResult.status === 'success', 'Long output/input handled gracefully without crash');
-
-    // 3. Test AI Code Reviewer Fallback & Logic
-    console.log('\nTEST 3: AI Code Reviewer (with Fallback Guarantees)');
-    const reviewResult = await reviewCodeSubmission({
-      problemTitle: 'Two Sum',
-      description: 'Given an array of integers nums and an integer target...',
-      code: sampleProb.referenceSolution.javascript,
-      language: 'javascript',
-      constraints: sampleProb.constraints,
-      testsPassed: 5,
-      totalTests: 5,
-      referenceAnswer: sampleProb.referenceSolution.javascript
-    });
-    assert(typeof reviewResult.reviewScore === 'number', `Review score generated: ${reviewResult.reviewScore}/10`);
-    assert(Boolean(reviewResult.timeComplexity), `Time complexity identified: ${reviewResult.timeComplexity}`);
-    assert(Boolean(reviewResult.spaceComplexity), `Space complexity identified: ${reviewResult.spaceComplexity}`);
-    assert(Array.isArray(reviewResult.strengths), 'Identified algorithmic strengths');
+    assert(truncResult.status === 'no_provider', 'Execution remains unavailable regardless of submitted code size');
 
     // 4. Test Live Coding Interview Creation
     console.log('\nTEST 4: Coding Interview Session Creation & Non-repeat Guarantee');
@@ -174,8 +161,26 @@ async function run() {
     assert(Boolean(mockResHint.data.hint), `Hint text revealed: "${mockResHint.data.hint.slice(0, 40)}..."`);
     assert(Boolean(mockResHint.data.penaltyNotice), '5% penalty notice returned to candidate');
 
-    // 6. Test Code Submission & Hybrid Scoring
-    console.log('\nTEST 6: Code Submission & Hybrid Scoring (60% Tests + 40% AI Review - Hint Penalty)');
+    // 6. Verify direct execution and submission do not create fake results
+    console.log('\nTEST 6: Fail-Closed Code Execution & Submission');
+    const mockResExecute = {
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(data) {
+        this.data = data;
+        return this;
+      }
+    };
+    await executeInterviewCode({
+      params: { id: interviewId.toString() },
+      user: { _id: user._id },
+      body: { code: 'console.log("must not execute")', language: 'javascript' }
+    }, mockResExecute, (err) => { if (err) throw err; });
+    assert(mockResExecute.statusCode === 503, 'Direct code execution reports runner unavailable');
+    assert(mockResExecute.data?.code === 'CODE_RUNNER_UNAVAILABLE', 'Direct code execution identifies the unavailable sandbox');
+
     const mockReqSubmit = {
       params: { id: interviewId.toString() },
       user: { _id: user._id },
@@ -198,13 +203,10 @@ async function run() {
     };
 
     await submitCodeSolution(mockReqSubmit, mockResSubmit, (err) => { if (err) throw err; });
-    assert(mockResSubmit.statusCode === 200, 'Code submission returned 200 OK');
-    const evalData = mockResSubmit.data.evaluation;
-    assert(evalData && evalData.score100 !== undefined, `Calculated score: ${evalData.score100}%`);
-    assert(evalData.hintPenalty === 5, 'Exact 5% hint penalty applied for 1 revealed hint');
-    assert(evalData.testsPassed > 0, `Test cases passed: ${evalData.testsPassed}/${evalData.totalTests}`);
-    assert(Boolean(evalData.codeReview), 'AI Code review attached to evaluation');
-    assert(Boolean(evalData.codeReview.timeComplexity), `Complexity: ${evalData.codeReview.timeComplexity}`);
+    assert(mockResSubmit.statusCode === 503, 'Code submission is rejected when the sandbox is not configured');
+    assert(mockResSubmit.data?.code === 'CODE_RUNNER_UNAVAILABLE', 'Code submission reports runner unavailability');
+    const persistedInterview = await Interview.findById(interviewId);
+    assert(!persistedInterview.questions[0].evaluation, 'Unavailable code submission persists no evaluation or score');
 
     // Clean up test data
     await Interview.findByIdAndDelete(interviewId);

@@ -40,6 +40,48 @@ export const getCanonicalResources = (category) => {
   ];
 };
 
+const utcDayStart = (value) => {
+  const date = new Date(value);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+};
+
+const utcDayKey = (value) => utcDayStart(value).toISOString().slice(0, 10);
+
+export const calculateCurrentPlanStreak = (activityDates = [], now = new Date()) => {
+  const activeDays = new Set(
+    activityDates
+      .map((activityDate) => new Date(activityDate))
+      .filter((date) => Number.isFinite(date.getTime()))
+      .map(utcDayKey)
+  );
+  const today = utcDayStart(now);
+  let cursor = today;
+
+  // A streak remains current through the day after the last recorded activity.
+  if (!activeDays.has(utcDayKey(cursor))) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    if (!activeDays.has(utcDayKey(cursor))) return 0;
+  }
+
+  let streak = 0;
+  while (activeDays.has(utcDayKey(cursor))) {
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+};
+
+const recordPlanActivity = (plan, activityDate = new Date()) => {
+  const dayStart = utcDayStart(activityDate);
+  const activityDates = plan.activityDates || [];
+  if (!activityDates.some((existingDate) => utcDayKey(existingDate) === utcDayKey(dayStart))) {
+    activityDates.push(dayStart);
+  }
+  plan.activityDates = activityDates;
+  plan.streakCount = calculateCurrentPlanStreak(activityDates, activityDate);
+  plan.lastActivityDate = activityDate;
+};
+
 /**
  * Fetch grounded study notes from Question Bank for a specific topic
  */
@@ -334,6 +376,8 @@ export const getActivePrepPlan = async (userId) => {
   const diffDays = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
   const currentDayIndex = Math.min(plan.durationDays - 1, Math.max(0, diffDays));
   const currentDay = plan.days[currentDayIndex] || plan.days[0];
+  const streakCount = calculateCurrentPlanStreak(plan.activityDates || [], now);
+  plan.streakCount = streakCount;
 
   return {
     plan,
@@ -341,14 +385,14 @@ export const getActivePrepPlan = async (userId) => {
     todayTasks: currentDay ? currentDay.tasks : [],
     todayTheme: currentDay ? currentDay.theme : '',
     progressPercentage: plan.progressPercentage,
-    streakCount: plan.streakCount
+    streakCount
   };
 };
 
 /**
  * Toggle task completion status
  */
-export const toggleTaskCompletion = async (userId, taskId) => {
+export const toggleTaskCompletion = async (userId, taskId, desiredCompletion) => {
   if (!userId || !taskId) throw new Error('User ID and Task ID are required.');
 
   const plan = await PrepPlan.findOne({ userId, status: 'active' });
@@ -358,8 +402,12 @@ export const toggleTaskCompletion = async (userId, taskId) => {
   for (const day of plan.days) {
     for (const t of day.tasks) {
       if (t.taskId === taskId) {
-        t.isCompleted = !t.isCompleted;
-        t.completedAt = t.isCompleted ? new Date() : null;
+        const nextCompleted = typeof desiredCompletion === 'boolean' ? desiredCompletion : !t.isCompleted;
+        if (nextCompleted !== t.isCompleted) {
+          t.isCompleted = nextCompleted;
+          t.completedAt = nextCompleted ? new Date() : null;
+          if (nextCompleted) recordPlanActivity(plan);
+        }
         found = true;
         break;
       }
@@ -371,7 +419,6 @@ export const toggleTaskCompletion = async (userId, taskId) => {
 
   // Update streak and progress
   plan.calculateProgress();
-  plan.lastActivityDate = new Date();
   await plan.save();
 
   return plan;
@@ -411,8 +458,7 @@ export const autoCompleteMatchingTask = async (userId, sessionData) => {
 
     if (modified) {
       plan.calculateProgress();
-      plan.streakCount = (plan.streakCount || 0) + 1;
-      plan.lastActivityDate = new Date();
+      recordPlanActivity(plan);
       await plan.save();
     }
   } catch (err) {
@@ -447,7 +493,9 @@ export const replanRemainingDays = async (userId) => {
   });
 
   freshPlan.replanCount = (plan.replanCount || 0) + 1;
-  freshPlan.streakCount = plan.streakCount || 0;
+  freshPlan.activityDates = [...(plan.activityDates || [])];
+  freshPlan.streakCount = calculateCurrentPlanStreak(freshPlan.activityDates);
+  freshPlan.lastActivityDate = plan.lastActivityDate;
 
   // Restore completed status where applicable
   for (const day of freshPlan.days) {

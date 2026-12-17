@@ -731,7 +731,7 @@ export const resetPassword = async (req, res, next) => {
     const { token } = req.params;
     const { password, confirmPassword } = getRequestBody(req);
 
-    if (!token || token.length > 256) {
+    if (!token || typeof token !== 'string' || !token.trim() || token.length > 256) {
       return res.status(400).json({
         status: 'error',
         message: 'A valid reset token is required'
@@ -741,6 +741,7 @@ export const resetPassword = async (req, res, next) => {
     if (!isPasswordStrong(password)) {
       return res.status(400).json({
         status: 'error',
+        field: 'password',
         message: 'Password must be at least 8 characters, no more than 72 UTF-8 bytes, and contain at least one letter and one number'
       });
     }
@@ -748,16 +749,17 @@ export const resetPassword = async (req, res, next) => {
     if (confirmPassword !== undefined && password !== confirmPassword) {
       return res.status(400).json({
         status: 'error',
+        field: 'confirmPassword',
         message: 'Passwords do not match'
       });
     }
 
-    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const hashedToken = crypto.createHash('sha256').update(token.trim()).digest('hex');
 
     const user = await User.findOne({
       passwordResetToken: hashedToken,
       passwordResetExpires: { $gt: Date.now() }
-    });
+    }).select('+password');
 
     if (!user) {
       return res.status(400).json({
@@ -769,10 +771,16 @@ export const resetPassword = async (req, res, next) => {
     user.password = password;
     user.passwordResetToken = '';
     user.passwordResetExpires = undefined;
+    user.refreshToken = '';
     user.sessionVersion = (user.sessionVersion || 0) + 1;
     await user.save();
 
-    return await sendAuthResponse(user, 200, res);
+    clearAuthCookie(res);
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Password has been reset successfully. You can now sign in with your new password.'
+    });
   } catch (error) {
     next(error);
   }

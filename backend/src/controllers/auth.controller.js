@@ -646,6 +646,7 @@ export const forgotPassword = async (req, res, next) => {
     if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({
         status: 'error',
+        field: 'email',
         message: 'Please provide an email address'
       });
     }

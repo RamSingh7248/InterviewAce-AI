@@ -15,6 +15,8 @@ import SkillGapAnalyzer from './pages/SkillGapAnalyzer';
 import SessionHistory from './pages/SessionHistory';
 import PrepPlanPage from './pages/PrepPlanPage';
 import PrepHub from './pages/PrepHub';
+import DsaPractice from './pages/DsaPractice';
+import DsaProblemDetail from './pages/DsaProblemDetail';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -221,6 +223,22 @@ function App() {
                 <PrepHub />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/dsa"
+            element={
+              <ProtectedRoute>
+                <DsaPractice />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dsa/:slug"
+            element={
+              <ProtectedRoute>
+                <DsaProblemDetail />
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/features/:feature"

@@ -14,6 +14,7 @@ import questionRoutes from './routes/question.routes.js';
 import skillRoutes from './routes/skill.routes.js';
 import prepPlanRoutes from './routes/prepPlan.routes.js';
 import prepHubRoutes from './routes/prepHub.routes.js';
+import dsaRoutes from './routes/dsa.routes.js';
 import { isCodeExecutionConfigured } from './services/codeExecution.service.js';
 
 dotenv.config();
@@ -114,6 +115,9 @@ app.use('/api/prep-plan', prepPlanRoutes);
 
 // Prep Hub Learning Roadmaps Routes
 app.use('/api/prep-hub', prepHubRoutes);
+
+// DSA Practice Platform Routes
+app.use('/api/dsa', dsaRoutes);
 
 // 404 handler for undefined API routes
 app.all('/api/*', (req, res) => {

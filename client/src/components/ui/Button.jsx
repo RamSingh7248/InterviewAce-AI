@@ -6,6 +6,7 @@ export const Button = ({
   type = 'button',
   onClick,
   disabled = false,
+  loading = false,
   variant = 'primary', // 'primary' | 'secondary' | 'outline'
   size = 'md', // 'sm' | 'md' | 'lg'
   fullWidth = true,
@@ -18,7 +19,8 @@ export const Button = ({
     <button
       type={type}
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       style={style}
       className={`btn btn-${variant} btn-${size} ${fullWidth ? 'btn-block' : ''} ${className}`}
       {...rest}

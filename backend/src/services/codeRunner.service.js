@@ -138,6 +138,105 @@ class Judge0Provider {
   }
 }
 
+const PISTON_RUNTIMES = {
+  javascript: { language: 'javascript', version: '18.15.0' },
+  typescript: { language: 'typescript', version: '5.0.3' },
+  python: { language: 'python', version: '3.10.0' },
+  java: { language: 'java', version: '15.0.2' },
+  cpp: { language: 'c++', version: '10.2.0' },
+  'c++': { language: 'c++', version: '10.2.0' }
+};
+
+/**
+ * Optional Piston Provider (when PISTON_API_URL is configured)
+ */
+class PistonProvider {
+  constructor() {
+    this.apiUrl = process.env.PISTON_API_URL || '';
+  }
+
+  isConfigured() {
+    return Boolean(this.apiUrl && this.apiUrl.trim());
+  }
+
+  async execute({ code, language, stdin = '', timeoutMs = DEFAULT_TIMEOUT_MS }) {
+    const langKey = (language || 'javascript').toLowerCase().trim();
+    const runtime = PISTON_RUNTIMES[langKey] || PISTON_RUNTIMES.javascript;
+    const startTime = Date.now();
+    const endpoint = `${this.apiUrl.replace(/\/+$/, '')}/api/v2/execute`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs + 2000);
+
+    try {
+      const response = await globalThis.fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: runtime.language,
+          version: runtime.version,
+          files: [{ content: code }],
+          stdin: stdin || '',
+          run_timeout: Math.min(timeoutMs, 10000)
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+
+      if (!response.ok) {
+        const errText = await response.text();
+        return {
+          status: 'error',
+          stdout: '',
+          stderr: truncateOutput(`Piston execution error (${response.status}): ${errText}`),
+          exitCode: 1,
+          durationMs: Date.now() - startTime,
+          provider: 'piston'
+        };
+      }
+
+      const result = await response.json();
+      const compile = result.compile || {};
+      const run = result.run || {};
+      if (compile.code && compile.code !== 0) {
+        return {
+          status: 'compile_error',
+          stdout: truncateOutput(compile.stdout || ''),
+          stderr: truncateOutput(compile.stderr || compile.output || 'Compilation error'),
+          exitCode: compile.code || 1,
+          durationMs: Date.now() - startTime,
+          provider: 'piston'
+        };
+      }
+
+      const timedOut = run.signal === 'SIGKILL' || /timed?\s*out/i.test(run.stderr || '');
+      let execStatus = 'success';
+      if (timedOut) execStatus = 'time_limit_exceeded';
+      else if ((run.code ?? 0) !== 0) execStatus = 'runtime_error';
+
+      return {
+        status: execStatus,
+        stdout: truncateOutput(run.stdout || ''),
+        stderr: truncateOutput(run.stderr || ''),
+        exitCode: run.code ?? 0,
+        durationMs: Date.now() - startTime,
+        provider: 'piston'
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      const isTimeout = err.name === 'AbortError';
+      return {
+        status: isTimeout ? 'time_limit_exceeded' : 'error',
+        stdout: '',
+        stderr: isTimeout ? 'Execution timed out.' : `Piston connection failed: ${err.message}`,
+        exitCode: 1,
+        durationMs: Date.now() - startTime,
+        provider: 'piston'
+      };
+    }
+  }
+}
+
 /**
  * Null Provider when no remote runner is configured
  */
@@ -150,7 +249,7 @@ class NullProvider {
     return {
       status: 'no_provider',
       stdout: '',
-      stderr: `No isolated remote execution service (Judge0) is configured for ${language || 'this language'}.`,
+      stderr: `No isolated remote execution service (Judge0 or Piston) is configured for ${language || 'this language'}.`,
       exitCode: 1,
       durationMs: 0,
       provider: 'none'
@@ -159,12 +258,64 @@ class NullProvider {
 }
 
 /**
+ * Wrap problem solve(...) signature with remote stdin/stdout entrypoint
+ * when user code defines solve(...) without its own main/console entrypoint.
+ */
+export function wrapDsaEntryPoint(code, language = 'javascript') {
+  const lang = (language || 'javascript').toLowerCase().trim();
+  const src = String(code || '');
+
+  if (lang === 'javascript') {
+    if (/\bfunction\s+solve\s*\(|\b(?:const|let|var)\s+solve\s*=/.test(src) && !/fs\.readFileSync/.test(src)) {
+      return `${src}\nconst __dsaInput = require('fs').readFileSync(0, 'utf8');\nconst __dsaResult = solve(__dsaInput);\nif (__dsaResult !== undefined && __dsaResult !== null) process.stdout.write(String(__dsaResult));\n`;
+    }
+    return src;
+  }
+
+  if (lang === 'python') {
+    if (/\bdef\s+solve\s*\(/.test(src) && !/__name__\s*==\s*['"]__main__['"]/.test(src)) {
+      return `${src}\nif __name__ == '__main__':\n    import sys\n    __dsa_raw = sys.stdin.read()\n    __dsa_res = solve(__dsa_raw)\n    if __dsa_res is not None:\n        sys.stdout.write(str(__dsa_res))\n`;
+    }
+    return src;
+  }
+
+  if (lang === 'java') {
+    if (/class\s+Solution\b/.test(src) && !/public\s+static\s+void\s+main\s*\(/.test(src)) {
+      return `import java.io.*;\nimport java.util.*;\n${src.replace(/public\s+class\s+Solution/, 'class Solution')}\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        String input = new String(System.in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);\n        String res = Solution.solve(input);\n        if (res != null) System.out.print(res);\n    }\n}\n`;
+    }
+    return src;
+  }
+
+  if (lang === 'cpp' || lang === 'c++') {
+    if (/std::string\s+solve\s*\(|string\s+solve\s*\(/.test(src) && !/\bint\s+main\s*\(/.test(src)) {
+      return `#include <iostream>\n#include <sstream>\n#include <string>\n${src}\nint main() {\n    std::ostringstream __ss;\n    __ss << std::cin.rdbuf();\n    std::cout << solve(__ss.str());\n    return 0;\n}\n`;
+    }
+    return src;
+  }
+
+  return src;
+}
+
+/**
  * Factory to retrieve the active CodeRunner provider
  */
 export function getCodeRunner() {
+  if (String(process.env.CODE_RUNNER_PROVIDER || '').toLowerCase().trim() === 'mock') {
+    return new NullProvider();
+  }
+
+  const preferred = String(process.env.CODE_RUNNER_PROVIDER || '').toLowerCase().trim();
   const judge0 = new Judge0Provider();
+  const piston = new PistonProvider();
+
+  if (preferred === 'piston' && piston.isConfigured()) {
+    return piston;
+  }
   if (judge0.isConfigured()) {
     return judge0;
+  }
+  if (piston.isConfigured()) {
+    return piston;
   }
 
   return new NullProvider();

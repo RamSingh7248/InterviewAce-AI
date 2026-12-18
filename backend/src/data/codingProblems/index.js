@@ -7,10 +7,15 @@ import { sortingSearchingProblems } from './sortingSearching.js';
 import { linkedListLogicProblems } from './linkedListLogic.js';
 import { dynamicProgrammingProblems } from './dynamicProgramming.js';
 import { intervalsAndBitTricksProblems } from './intervalsAndBitTricks.js';
+import { queuesProblems } from './queues.js';
+import { treesAndBstProblems } from './treesAndBst.js';
+import { graphsAndTriesProblems } from './graphsAndTries.js';
+import { heapsAndGreedyProblems } from './heapsAndGreedy.js';
+import { enrichCodingProblem } from './dsaMetadata.js';
 import CodingProblem from '../../models/CodingProblem.js';
 import crypto from 'crypto';
 
-export const allCodingProblems = [
+const rawCodingProblems = [
   ...arraysAndHashingProblems,
   ...twoPointersProblems,
   ...slidingWindowProblems,
@@ -19,8 +24,14 @@ export const allCodingProblems = [
   ...sortingSearchingProblems,
   ...linkedListLogicProblems,
   ...dynamicProgrammingProblems,
-  ...intervalsAndBitTricksProblems
+  ...intervalsAndBitTricksProblems,
+  ...queuesProblems,
+  ...treesAndBstProblems,
+  ...graphsAndTriesProblems,
+  ...heapsAndGreedyProblems
 ];
+
+export const allCodingProblems = rawCodingProblems.map(enrichCodingProblem);
 
 export async function seedCodingProblems() {
   console.log(`Seeding ${allCodingProblems.length} coding problems...`);

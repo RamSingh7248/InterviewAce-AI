@@ -40,6 +40,19 @@ const codingProblemSchema = new mongoose.Schema({
     type: String, 
     trim: true 
   }],
+  primaryTopic: {
+    type: String,
+    trim: true,
+    index: true
+  },
+  companies: [{
+    type: String,
+    trim: true
+  }],
+  patterns: [{
+    type: String,
+    trim: true
+  }],
   description: { 
     type: String, 
     required: true 
@@ -88,6 +101,8 @@ const codingProblemSchema = new mongoose.Schema({
 // Index for query performance
 codingProblemSchema.index({ difficulty: 1, category: 1 });
 codingProblemSchema.index({ topics: 1 });
+codingProblemSchema.index({ companies: 1 });
+codingProblemSchema.index({ patterns: 1 });
 
 const CodingProblem = mongoose.model('CodingProblem', codingProblemSchema);
 

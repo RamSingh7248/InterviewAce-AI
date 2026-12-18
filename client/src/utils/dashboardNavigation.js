@@ -2,7 +2,7 @@ export const DASHBOARD_NAV_ITEMS = [
   { label: 'Dashboard', to: '/dashboard', group: 'Learn', feature: 'dashboard' },
   { label: 'Prep Hub', to: '/prep-hub', group: 'Learn', feature: 'prep-hub' },
   { label: 'DSA Practice', to: '/dsa', group: 'Practice', feature: 'dsa-practice' },
-  { label: 'SQL Practice', to: '/features/sql-practice', group: 'Practice', feature: 'sql-practice' },
+  { label: 'SQL Practice', to: '/sql', group: 'Practice', feature: 'sql-practice' },
   { label: 'Quantitative Aptitude', to: '/features/quantitative-aptitude', group: 'Practice', feature: 'quantitative-aptitude' },
   { label: 'Logical Reasoning', to: '/features/logical-reasoning', group: 'Practice', feature: 'logical-reasoning' },
   { label: 'Verbal Ability', to: '/features/verbal-ability', group: 'Practice', feature: 'verbal-ability' },
@@ -21,7 +21,6 @@ export const DASHBOARD_NAV_ITEMS = [
 ];
 
 export const FEATURE_DETAILS = {
-  'sql-practice': { title: 'SQL Practice', description: 'SQL lessons and queries evaluated in an isolated practice database.' },
   'quantitative-aptitude': { title: 'Quantitative Aptitude', description: 'Timed quantitative practice with explanations and accuracy tracking.' },
   'logical-reasoning': { title: 'Logical Reasoning', description: 'Reasoning topics, timed sets, and answer explanations.' },
   'verbal-ability': { title: 'Verbal Ability', description: 'Reading, grammar, and vocabulary practice with progress tracking.' },

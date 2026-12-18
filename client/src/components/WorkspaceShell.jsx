@@ -213,6 +213,8 @@ export default function WorkspaceShell({
             const isActive =
               item.to === '/dsa'
                 ? location.pathname.startsWith('/dsa')
+                : item.to === '/sql'
+                ? location.pathname.startsWith('/sql')
                 : item.to === '/prep-hub'
                 ? location.pathname.startsWith('/prep-hub')
                 : location.pathname === item.to;

@@ -17,6 +17,8 @@ import PrepPlanPage from './pages/PrepPlanPage';
 import PrepHub from './pages/PrepHub';
 import DsaPractice from './pages/DsaPractice';
 import DsaProblemDetail from './pages/DsaProblemDetail';
+import SqlPractice from './pages/SqlPractice';
+import SqlProblemDetail from './pages/SqlProblemDetail';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -237,6 +239,22 @@ function App() {
             element={
               <ProtectedRoute>
                 <DsaProblemDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/sql"
+            element={
+              <ProtectedRoute>
+                <SqlPractice />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/sql/:slug"
+            element={
+              <ProtectedRoute>
+                <SqlProblemDetail />
               </ProtectedRoute>
             }
           />

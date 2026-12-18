@@ -531,7 +531,16 @@ button, input, select, textarea {
 .dashboard-notification-panel h2 { margin: 2px 10px 6px; font-size: 0.92rem; }
 .dashboard-notification-panel button { font-size: 0.8rem; }
 .mobile-menu-btn { display: none; align-items: center; justify-content: center; }
-.dashboard-mobile-nav { max-height: calc(100vh - 64px); overflow-y: auto; }
+.dashboard-mobile-nav {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 950;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  box-shadow: var(--shadow-dropdown);
+}
 
 .feature-preview {
   min-height: 100vh;
@@ -577,7 +586,10 @@ button, input, select, textarea {
 }
 @media (max-width: 820px) {
   .dashboard-sidebar { display: none; }
-  .dashboard-global-search { width: min(280px, 42vw); margin: 0; }
+  .dashboard-header-brand { gap: 16px !important; flex-shrink: 0; }
+  .dashboard-brand-link { flex-shrink: 0; }
+  .dashboard-brand-label { white-space: nowrap; }
+  .dashboard-global-search { width: min(220px, 31vw); margin: 0; }
   .mobile-menu-btn { display: inline-flex !important; }
   .dashboard-main { max-width: 100% !important; }
   .dashboard-discovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -598,6 +610,58 @@ button, input, select, textarea {
   .feature-preview-card { padding: 26px 22px; }
   .dashboard-discovery-grid { grid-template-columns: minmax(0, 1fr); }
   .dashboard-topic-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.dashboard-mobile-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.dashboard-mobile-nav-link:hover,
+.dashboard-mobile-nav-link.is-active {
+  background-color: var(--primary-subtle);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.dashboard-session-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--bg-card-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 14px;
+  text-decoration: none;
+  color: var(--text-primary);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.dashboard-session-link:hover {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-hover);
 }
 
 @media (max-width: 360px) {

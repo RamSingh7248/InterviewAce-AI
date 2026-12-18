@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { 
   Sparkles, 
   Target, 
@@ -44,6 +45,7 @@ const PREFERRED_LANGUAGE_OPTIONS = [
 
 export default function OnboardingModal({ isOpen, onClose }) {
   const { user, completeOnboarding } = useAuth();
+  const { showToast } = useToast();
 
   const [targetRole, setTargetRole] = useState(user?.preferences?.targetRole || 'Software Engineer');
   const [experienceLevel, setExperienceLevel] = useState('junior');
@@ -51,6 +53,17 @@ export default function OnboardingModal({ isOpen, onClose }) {
     user?.preferences?.preferredCategories?.length ? user.preferences.preferredCategories : ['Java', 'DSA']
   );
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, submitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -68,9 +81,11 @@ export default function OnboardingModal({ isOpen, onClose }) {
         experienceLevel,
         preferredCategories: selectedCategories.length ? selectedCategories : ['Java', 'DSA'],
       });
+      showToast('Preferences saved!', 'success');
       onClose();
     } catch (err) {
       console.error('Failed to complete onboarding:', err);
+      showToast('Could not save preferences right now.', 'error');
       onClose();
     } finally {
       setSubmitting(false);
@@ -104,14 +119,18 @@ export default function OnboardingModal({ isOpen, onClose }) {
       padding: '20px',
       zIndex: 9999
     }}>
-      <div style={{
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-modal-title"
+        style={{
         backgroundColor: 'var(--bg-surface, #111827)',
         border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))',
         borderRadius: '16px',
         padding: '32px',
         maxWidth: '540px',
         width: '100%',
-        boxShadow: '0 20px 40px rgba(0, 0, 0, 0.6)',
+        boxShadow: 'var(--shadow-dropdown, 0 20px 40px rgba(0, 0, 0, 0.6))',
         position: 'relative',
         color: 'var(--text-primary, #f9fafb)'
       }}>
@@ -150,7 +169,7 @@ export default function OnboardingModal({ isOpen, onClose }) {
             <Sparkles size={20} />
           </div>
           <div>
-            <h2 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0 }}>
+            <h2 id="onboarding-modal-title" style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0 }}>
               Tailor Your Interview Practice
             </h2>
           </div>
@@ -167,10 +186,12 @@ export default function OnboardingModal({ isOpen, onClose }) {
 
         {/* Field 1: Target Role */}
         <div style={{ marginBottom: '20px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
+          <label htmlFor="onboarding-target-role" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
             <Target size={15} color="var(--primary)" /> Target Job Role
           </label>
           <select
+            id="onboarding-target-role"
+            name="targetRole"
             value={targetRole}
             onChange={(e) => setTargetRole(e.target.value)}
             style={{
@@ -206,9 +227,9 @@ export default function OnboardingModal({ isOpen, onClose }) {
                   style={{
                     padding: '10px',
                     borderRadius: '8px',
-                    border: isSelected ? '1px solid var(--primary, #3b82f6)' : '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
-                    backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.15)' : 'var(--bg-input, #1f2937)',
-                    color: isSelected ? 'var(--primary-text, #93c5fd)' : 'var(--text-secondary, #9ca3af)',
+                    border: isSelected ? '1px solid var(--primary, #3b82f6)' : '1px solid var(--border-subtle)',
+                    backgroundColor: isSelected ? 'var(--primary-subtle, rgba(59, 130, 246, 0.15))' : 'var(--bg-input)',
+                    color: isSelected ? 'var(--primary-text, #93c5fd)' : 'var(--text-secondary)',
                     fontSize: '0.82rem',
                     fontWeight: isSelected ? 600 : 400,
                     textAlign: 'left',
@@ -239,9 +260,9 @@ export default function OnboardingModal({ isOpen, onClose }) {
                   style={{
                     padding: '6px 14px',
                     borderRadius: '20px',
-                    border: isSelected ? '1px solid var(--primary, #3b82f6)' : '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
-                    backgroundColor: isSelected ? 'var(--primary, #2563eb)' : 'var(--bg-input, #1f2937)',
-                    color: '#ffffff',
+                    border: isSelected ? '1px solid var(--primary, #3b82f6)' : '1px solid var(--border-subtle)',
+                    backgroundColor: isSelected ? 'var(--primary, #2563eb)' : 'var(--bg-input)',
+                    color: isSelected ? '#ffffff' : 'var(--text-primary)',
                     fontSize: '0.82rem',
                     fontWeight: 500,
                     cursor: 'pointer',

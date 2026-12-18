@@ -13,6 +13,7 @@ import interviewRoutes from './routes/interview.routes.js';
 import questionRoutes from './routes/question.routes.js';
 import skillRoutes from './routes/skill.routes.js';
 import prepPlanRoutes from './routes/prepPlan.routes.js';
+import prepHubRoutes from './routes/prepHub.routes.js';
 import { isCodeExecutionConfigured } from './services/codeExecution.service.js';
 
 dotenv.config();
@@ -110,6 +111,9 @@ app.use('/api/skills', skillRoutes);
 
 // Personalized Preparation Plan Routes
 app.use('/api/prep-plan', prepPlanRoutes);
+
+// Prep Hub Learning Roadmaps Routes
+app.use('/api/prep-hub', prepHubRoutes);
 
 // 404 handler for undefined API routes
 app.all('/api/*', (req, res) => {

@@ -14,6 +14,7 @@ import InterviewResults from './pages/InterviewResults';
 import SkillGapAnalyzer from './pages/SkillGapAnalyzer';
 import SessionHistory from './pages/SessionHistory';
 import PrepPlanPage from './pages/PrepPlanPage';
+import PrepHub from './pages/PrepHub';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -202,6 +203,22 @@ function App() {
             element={
               <ProtectedRoute>
                 <PrepPlanPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/prep-hub" 
+            element={
+              <ProtectedRoute>
+                <PrepHub />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/prep-hub/:categoryId" 
+            element={
+              <ProtectedRoute>
+                <PrepHub />
               </ProtectedRoute>
             } 
           />

@@ -1,7 +1,8 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
@@ -14,12 +15,16 @@ import SkillGapAnalyzer from './pages/SkillGapAnalyzer';
 import SessionHistory from './pages/SessionHistory';
 import PrepPlanPage from './pages/PrepPlanPage';
 import ResetPassword from './pages/ResetPassword';
+import VerifyEmail from './pages/VerifyEmail';
+import PolicyDraft from './pages/PolicyDraft';
+import FeaturePreview from './pages/FeaturePreview';
 import ErrorBoundary from './components/ErrorBoundary';
 import { Loader2 } from 'lucide-react';
 
 // Protected Route Wrapper (redirects unauthenticated to /login)
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, authError, checkAuth, isJustLoggedOut } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -36,16 +41,45 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
+  if (authError && !user) {
+    return (
+      <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', background: 'var(--bg-page, #0b0f19)', color: 'var(--text-primary, #f9fafb)' }}>
+        <section style={{ maxWidth: '440px', padding: '28px', borderRadius: '16px', border: '1px solid var(--border-subtle, rgba(255,255,255,0.12))', background: 'var(--bg-surface, #111827)' }}>
+          <h1 style={{ marginTop: 0 }}>We could not verify your session</h1>
+          <p role="alert">{authError}</p>
+          <button type="button" onClick={checkAuth}>Retry session check</button>
+          <p><a href="/login">Go to sign in</a></p>
+        </section>
+      </main>
+    );
+  }
+
   if (!user) {
-    return <Navigate to="/login" replace />;
+    if (isJustLoggedOut()) {
+      return (
+        <Navigate
+          to="/login"
+          replace
+          state={{ logoutMessage: 'Signed out successfully.' }}
+        />
+      );
+    }
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location, authMessage: 'Please sign in to access this page.' }}
+      />
+    );
   }
 
   return children;
 };
 
-// Public Only Route Wrapper (redirects already-logged-in users away to /dashboard)
+// Public Only Route Wrapper (redirects already-logged-in users away to /dashboard or intended page)
 const PublicOnlyRoute = ({ children }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -63,7 +97,8 @@ const PublicOnlyRoute = ({ children }) => {
   }
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    const redirectPath = location.state?.from?.pathname || '/dashboard';
+    return <Navigate to={redirectPath} replace />;
   }
 
   return children;
@@ -93,14 +128,19 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <AuthProvider>
-          <Router>
+        <ToastProvider>
+          <AuthProvider>
+            <Router>
           <Routes>
           <Route path="/" element={<IndexRedirect />} />
           <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
           <Route path="/signup" element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
           <Route path="/forgot-password" element={<PublicOnlyRoute><ForgotPassword /></PublicOnlyRoute>} />
           <Route path="/reset-password/:token" element={<PublicOnlyRoute><ResetPassword /></PublicOnlyRoute>} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/verify-email/:token" element={<VerifyEmail />} />
+          <Route path="/terms" element={<PolicyDraft />} />
+          <Route path="/privacy" element={<PolicyDraft />} />
           <Route 
             path="/dashboard" 
             element={
@@ -165,11 +205,20 @@ function App() {
               </ProtectedRoute>
             } 
           />
+          <Route
+            path="/features/:feature"
+            element={
+              <ProtectedRoute>
+                <FeaturePreview />
+              </ProtectedRoute>
+            }
+          />
           {/* Fallback to index */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
     </AuthProvider>
+    </ToastProvider>
     </ThemeProvider>
     </ErrorBoundary>
   );

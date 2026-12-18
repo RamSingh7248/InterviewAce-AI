@@ -81,8 +81,11 @@ class EvaluationQueue {
           this.processNext();
         }, backoffMs);
       } else {
-        console.warn(`[EvaluationQueue] Task ${task.taskId} exceeded max retries. Keeping heuristic evaluation.`);
+        console.warn(`[EvaluationQueue] Task ${task.taskId} exceeded max retries; no score will be retained.`);
         this.cleanupTask(task);
+        this.clearUnverifiedEvaluation(task).catch((err) => {
+          console.warn(`[EvaluationQueue] Could not clear unverified evaluation for ${task.taskId}:`, err.message);
+        });
       }
     } finally {
       this.runningCount--;
@@ -97,13 +100,32 @@ class EvaluationQueue {
       set.delete(task.taskId);
       if (set.size === 0) {
         this.activeSessionTasks.delete(idStr);
-        // Mark session as not evaluating in DB
-        Interview.findByIdAndUpdate(task.interviewId, {
-          isEvaluating: false,
-          sessionState: 'awaiting_answer'
-        }).catch(() => {});
       }
     }
+  }
+
+  async clearUnverifiedEvaluation(task) {
+    const interview = await Interview.findById(task.interviewId);
+    if (!interview) return;
+
+    const question = interview.questions?.[task.questionIndex];
+    if (
+      question
+      && (!task.questionId || question.questionId === task.questionId)
+      && (
+        question.evaluation?.isFallback
+        || question.evaluation?.evaluatorLabel === 'Basic evaluation (AI unavailable)'
+        || ['evaluating', 'pending'].includes(question.evaluation?.evaluationStatus)
+      )
+    ) {
+      question.evaluation = undefined;
+      question.isAnswered = false;
+    }
+
+    interview.isEvaluating = this.hasPending(task.interviewId);
+    if (interview.status === 'in_progress') interview.sessionState = 'awaiting_answer';
+    interview.markModified('questions');
+    await interview.save();
   }
 
   /**
@@ -115,9 +137,15 @@ class EvaluationQueue {
     // Call full AI evaluation
     const aiEvaluation = await evaluateAnswer(evalArgs, { forceAI: true });
 
-    if (!aiEvaluation) {
-      this.cleanupTask(task);
-      return;
+    if (
+      !aiEvaluation
+      || aiEvaluation.isFallback
+      || aiEvaluation.evaluatorLabel === 'Basic evaluation (AI unavailable)'
+      || !Number.isFinite(aiEvaluation.score)
+      || aiEvaluation.score < 0
+      || aiEvaluation.score > 10
+    ) {
+      throw new Error('AI evaluator did not provide a valid score; refusing to persist a fallback.');
     }
 
     // Persist to MongoDB
@@ -133,9 +161,9 @@ class EvaluationQueue {
     q.evaluation = {
       ...(q.evaluation ? (q.evaluation.toObject ? q.evaluation.toObject() : q.evaluation) : {}),
       ...aiEvaluation,
-      overallScore: aiEvaluation.overallScore ?? aiEvaluation.score ?? 5,
-      score: aiEvaluation.score ?? 5,
-      score100: aiEvaluation.score100 ?? Math.round((aiEvaluation.score ?? 5) * 10),
+      overallScore: aiEvaluation.overallScore ?? aiEvaluation.score,
+      score: aiEvaluation.score,
+      score100: aiEvaluation.score100 ?? Math.round(aiEvaluation.score * 10),
       scores: aiEvaluation.scores || {
         technicalAccuracy: aiEvaluation.score ?? 5,
         completeness: aiEvaluation.score ?? 5,

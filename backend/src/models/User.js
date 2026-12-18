@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      maxlength: [254, 'Email address cannot exceed 254 characters'],
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address'],
       index: true
     },
@@ -38,6 +39,30 @@ const userSchema = new mongoose.Schema(
     passwordResetExpires: {
       type: Date,
       select: false
+    },
+    // Legacy records default to verified; new signups explicitly set false.
+    emailVerified: {
+      type: Boolean,
+      default: true
+    },
+    emailVerificationTokenHash: {
+      type: String,
+      default: '',
+      select: false
+    },
+    emailVerificationTokenExpires: {
+      type: Date,
+      select: false
+    },
+    policiesAcceptedAt: {
+      type: Date,
+      default: null
+    },
+    acceptedPolicyVersion: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 40
     },
     onboardingCompleted: {
       type: Boolean,
@@ -62,6 +87,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['active', 'inactive', 'suspended'],
       default: 'active'
+    },
+    // Incrementing this value revokes previously issued access and refresh JWTs.
+    sessionVersion: {
+      type: Number,
+      default: 0
     },
     resumeSkillsText: {
       type: String,
@@ -119,6 +149,9 @@ userSchema.methods.toJSON = function () {
   delete user.refreshToken;
   delete user.passwordResetToken;
   delete user.passwordResetExpires;
+  delete user.emailVerificationTokenHash;
+  delete user.emailVerificationTokenExpires;
+  delete user.sessionVersion;
   delete user.__v;
   return user;
 };

@@ -21,6 +21,24 @@
   width: 100%;
 }
 
+.btn-sm {
+  height: 36px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+
+.btn-md {
+  height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.btn-lg {
+  height: 46px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+
 /* Primary Button: Solid restrained blue with standard hover */
 .btn-primary {
   background-color: var(--primary, #2563eb);
@@ -77,4 +95,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.btn > span:not(.btn-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }

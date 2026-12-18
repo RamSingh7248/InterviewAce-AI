@@ -1,25 +1,27 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import UserMenu from '../components/UserMenu';
+import DashboardSidebar from '../components/DashboardSidebar';
 import OnboardingModal from '../components/OnboardingModal';
 import Button from '../components/ui/Button';
+import { normalizePrepPlanResponse } from '../utils/dashboard';
+import { DASHBOARD_NAV_ITEMS } from '../utils/dashboardNavigation';
 import { 
   Sparkles, 
   Award, 
-  CheckCircle2,
   ArrowRight, 
   TrendingUp,
   Clock,
-  Layers,
   ChevronRight,
   Target,
   Calendar,
   CheckSquare,
   Square,
   Flame,
-  BookOpen,
   Code2,
   Play,
   RotateCcw,
@@ -27,44 +29,78 @@ import {
   AlertCircle,
   BarChart3,
   Compass,
-  Zap,
   Menu,
-  X
+  X,
+  Search,
+  Bell,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const searchContainerRef = useRef(null);
+  const notificationContainerRef = useRef(null);
 
   const [stats, setStats] = useState({ completedCount: 0, averageScore: null, recent: [] });
   const [skillOverview, setSkillOverview] = useState(null);
   const [currentPlan, setCurrentPlan] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
+  const [dsaTopics, setDsaTopics] = useState([]);
+  const [recommendedProblems, setRecommendedProblems] = useState([]);
   const [togglingTaskId, setTogglingTaskId] = useState(null);
   const [discardingSession, setDiscardingSession] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [dateSeed] = useState(() => new Date().toISOString().slice(0, 10).split('').reduce((total, char) => total + char.charCodeAt(0), 0));
+  const showOnboarding = user?.onboardingCompleted === false && !onboardingDismissed;
 
-  // Check if onboarding is needed
   useEffect(() => {
-    if (user && user.onboardingCompleted === false) {
-      setShowOnboarding(true);
-    }
-  }, [user]);
+    const handleOutsideClick = (event) => {
+      if (notificationContainerRef.current && !notificationContainerRef.current.contains(event.target)) {
+        setNotificationOpen(false);
+      }
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target)) {
+        setSearchFocused(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setNotificationOpen(false);
+        setSearchFocused(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
 
   const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
-      const [statsRes, skillsRes, planRes, inProgressRes] = await Promise.allSettled([
+      const [statsRes, skillsRes, planRes, inProgressRes, topicsRes, problemsRes] = await Promise.allSettled([
         api.get('/interviews/stats'),
         api.get('/skills/overview'),
         api.get('/prep-plan/current'),
-        api.get('/interviews?status=in_progress&limit=1')
+        api.get('/interviews?status=in_progress&limit=1'),
+        api.get('/questions/topics?category=DSA'),
+        api.get('/questions?category=DSA&limit=10')
       ]);
+
+      const dashboardResponses = [statsRes, skillsRes, planRes, inProgressRes, topicsRes, problemsRes];
+      const hasRequestFailures = dashboardResponses.some((result) => result.status === 'rejected');
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.data?.status === 'success') {
         setStats(statsRes.value.data.stats || { completedCount: 0, averageScore: null, recent: [] });
@@ -75,12 +111,21 @@ export default function Dashboard() {
       }
 
       if (planRes.status === 'fulfilled' && planRes.value?.data?.status === 'success') {
-        setCurrentPlan(planRes.value.data.plan || null);
+        setCurrentPlan(normalizePrepPlanResponse(planRes.value.data));
       }
 
       if (inProgressRes.status === 'fulfilled' && inProgressRes.value?.data?.status === 'success') {
         const inProg = inProgressRes.value.data.interviews?.[0];
         setActiveSession(inProg || null);
+      }
+      if (topicsRes.status === 'fulfilled' && topicsRes.value?.data?.status === 'success') {
+        setDsaTopics(Array.isArray(topicsRes.value.data.topics) ? topicsRes.value.data.topics : []);
+      }
+      if (problemsRes.status === 'fulfilled' && problemsRes.value?.data?.status === 'success') {
+        setRecommendedProblems(problemsRes.value.data.data?.questions || []);
+      }
+      if (hasRequestFailures) {
+        setError('Some dashboard information could not be loaded. Please retry to refresh it.');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load dashboard data. Please try again.');
@@ -90,24 +135,32 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    fetchDashboardData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchDashboardData();
+    });
+    return () => { active = false; };
   }, [fetchDashboardData]);
 
   // Handle Prep Plan task toggling
   const handleTogglePlanTask = async (taskId, currentStatus) => {
     if (!currentPlan) return;
-    const targetDayNumber = currentPlan.currentDay || 1;
     setTogglingTaskId(taskId);
     try {
       const res = await api.put(`/prep-plan/tasks/${taskId}/toggle`, {
-        dayNumber: targetDayNumber,
         completed: !currentStatus
       });
       if (res.data?.status === 'success') {
-        setCurrentPlan(res.data.plan);
+        setCurrentPlan(normalizePrepPlanResponse(res.data));
+        showToast(
+          !currentStatus ? 'Study task marked complete!' : 'Study task marked incomplete.',
+          'success'
+        );
       }
     } catch (err) {
-      console.warn('Failed to toggle prep task:', err.message);
+      const msg = err.response?.data?.message || 'Could not update that preparation task. Please try again.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setTogglingTaskId(null);
     }
@@ -120,8 +173,11 @@ export default function Dashboard() {
     try {
       await api.delete(`/interviews/${sessionId}`);
       setActiveSession(null);
+      showToast('Incomplete interview session discarded.', 'info');
     } catch (err) {
-      console.warn('Failed to discard session:', err.message);
+      const msg = err.response?.data?.message || 'Could not discard that interview. Please try again.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setDiscardingSession(false);
     }
@@ -155,7 +211,23 @@ export default function Dashboard() {
     return "💡 Keep pushing! Targeted revision of missed concepts will quickly boost your scores.";
   };
 
-  const streakDays = currentPlan?.streakDays || (stats.completedCount > 0 ? Math.min(stats.completedCount, 3) : 0);
+  const streakDays = currentPlan?.streakDays ?? 0;
+  const todayPlanDay = currentPlan?.schedule?.find((day) => day.dayNumber === currentPlan.currentDay) || currentPlan?.schedule?.[0];
+  const pendingPlanTasks = (todayPlanDay?.tasks || []).filter((task) => !task.isCompleted);
+  const completedTodayTasks = (todayPlanDay?.tasks || []).filter((task) => task.isCompleted).length;
+  const dailyGoalProgress = todayPlanDay?.tasks?.length
+    ? Math.round((completedTodayTasks / todayPlanDay.tasks.length) * 100)
+    : 0;
+  const problemOfTheDay = recommendedProblems.length ? recommendedProblems[dateSeed % recommendedProblems.length] : null;
+  const recommendedProblemList = recommendedProblems.filter((problem) => problem._id !== problemOfTheDay?._id).slice(0, 3);
+  const earnedAchievements = [
+    ...(stats.completedCount > 0 ? [{ title: 'First Interview', detail: 'Completed an AI mock interview.' }] : []),
+    ...(streakDays >= 3 ? [{ title: 'Three Day Streak', detail: 'Studied on three consecutive days.' }] : []),
+    ...(currentPlan?.progressPercentage === 100 ? [{ title: 'Plan Complete', detail: 'Completed every task in your current study plan.' }] : [])
+  ];
+  const searchMatches = globalSearch.trim()
+    ? DASHBOARD_NAV_ITEMS.filter((item) => item.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).slice(0, 6)
+    : [];
   const readinessPercent = skillOverview?.overallScore ?? (stats.averageScore ? Math.round(stats.averageScore * 0.95) : null);
 
   // Score trend data
@@ -171,10 +243,10 @@ export default function Dashboard() {
       transition: 'background-color 0.15s ease, color 0.15s ease'
     }}>
       {/* Onboarding Modal */}
-      <OnboardingModal isOpen={showOnboarding} onClose={() => setShowOnboarding(false)} />
+      <OnboardingModal isOpen={showOnboarding} onClose={() => setOnboardingDismissed(true)} />
 
       {/* Main Top Header */}
-      <header style={{
+      <header className="dashboard-header" style={{
         backgroundColor: 'var(--bg-surface, #111827)',
         borderBottom: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))',
         padding: '0 24px',
@@ -187,9 +259,10 @@ export default function Dashboard() {
         zIndex: 100
       }}>
         {/* Left: Brand Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
+        <div className="dashboard-header-brand" style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
           <Link 
             to="/dashboard" 
+            className="dashboard-brand-link"
             style={{ 
               display: 'flex', 
               alignItems: 'center', 
@@ -210,7 +283,7 @@ export default function Dashboard() {
             }}>
               <Sparkles size={17} />
             </div>
-            <span style={{ 
+            <span className="dashboard-brand-label" style={{
               fontSize: '1.15rem', 
               fontWeight: 700, 
               color: 'var(--text-primary, #ffffff)', 
@@ -220,51 +293,128 @@ export default function Dashboard() {
             </span>
           </Link>
 
-          {/* Center Navigation Links (Desktop) */}
-          <nav className="desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {[
-              { label: 'Dashboard', path: '/dashboard', active: location.pathname === '/dashboard' },
-              { label: 'New Interview', path: '/interview/setup', active: location.pathname === '/interview/setup' && !location.search.includes('live_coding') },
-              { label: 'History', path: '/history', active: location.pathname === '/history' },
-              { label: 'Skill Gap', path: '/skills', active: location.pathname === '/skills' },
-              { label: 'Prep Plan', path: '/plan', active: location.pathname === '/plan' },
-              { label: 'Coding Practice', path: '/interview/setup?mode=live_coding', active: location.search.includes('live_coding') }
-            ].map((item) => (
-              <Link
-                key={item.label}
-                to={item.path}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  fontSize: '0.86rem',
-                  fontWeight: item.active ? 600 : 500,
-                  color: item.active ? 'var(--primary, #3b82f6)' : 'var(--text-secondary, #9ca3af)',
-                  backgroundColor: item.active ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                  textDecoration: 'none',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+        </div>
+
+        <div className="dashboard-global-search" ref={searchContainerRef}>
+          <button
+            type="button"
+            className="dashboard-search-trigger"
+            aria-label="Focus section search"
+            onClick={() => {
+              setNotificationOpen(false);
+              setSearchFocused(true);
+              document.getElementById('dashboard-search-input')?.focus();
+            }}
+          >
+            <Search size={17} aria-hidden="true" />
+          </button>
+          <input
+            id="dashboard-search-input"
+            name="dashboardSearch"
+            value={globalSearch}
+            onFocus={() => {
+              setNotificationOpen(false);
+              setSearchFocused(true);
+            }}
+            onChange={(event) => {
+              setGlobalSearch(event.target.value);
+              setSearchFocused(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && searchMatches[0]) {
+                navigate(searchMatches[0].to);
+                setGlobalSearch('');
+                setSearchFocused(false);
+              }
+              if (event.key === 'Escape') {
+                setGlobalSearch('');
+                setSearchFocused(false);
+              }
+            }}
+            placeholder="Search sections"
+            aria-label="Search InterviewAce sections"
+            aria-expanded={Boolean(globalSearch && searchFocused)}
+            aria-controls="dashboard-search-results"
+          />
+          {globalSearch && searchFocused && (
+            <div id="dashboard-search-results" className="dashboard-search-results" role="listbox" aria-label="Matching sections">
+              {searchMatches.length ? searchMatches.map((item) => (
+                <button
+                  type="button"
+                  key={item.feature}
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => {
+                    navigate(item.to);
+                    setGlobalSearch('');
+                    setSearchFocused(false);
+                  }}
+                >
+                  <span>{item.label}</span><ArrowRight size={14} />
+                </button>
+              )) : <p>No matching sections.</p>}
+            </div>
+          )}
         </div>
 
         {/* Right: User Menu & Mobile Trigger */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div className="dashboard-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className="dashboard-header-action-wrap">
+            <button
+              type="button"
+              className="dashboard-header-icon-button"
+              aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            >
+              {resolvedTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+          </div>
+          <div className="dashboard-header-action-wrap" ref={notificationContainerRef}>
+            <button
+              type="button"
+              className="dashboard-header-icon-button"
+              aria-label={`Study reminders${pendingPlanTasks.length ? `, ${pendingPlanTasks.length} pending tasks` : ''}`}
+              aria-expanded={notificationOpen}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setSearchFocused(false);
+                setNotificationOpen((open) => !open);
+              }}
+            >
+              <Bell size={18} />
+              {pendingPlanTasks.length > 0 && <span className="dashboard-notification-count">{pendingPlanTasks.length}</span>}
+            </button>
+            {notificationOpen && (
+              <div className="dashboard-notification-panel" role="dialog" aria-label="Study reminders">
+                <h2>Today’s study tasks</h2>
+                {pendingPlanTasks.length ? (
+                  <>
+                    <p>{pendingPlanTasks.length} task{pendingPlanTasks.length === 1 ? '' : 's'} left in your plan.</p>
+                    {pendingPlanTasks.slice(0, 4).map((task) => (
+                      <button key={task.taskId} type="button" onClick={() => { setNotificationOpen(false); navigate('/plan'); }}>
+                        <span>{task.title}</span><ArrowRight size={14} />
+                      </button>
+                    ))}
+                  </>
+                ) : <p>No pending study tasks for today.</p>}
+              </div>
+            )}
+          </div>
           <UserMenu />
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="mobile-menu-btn"
             style={{
-              display: 'none',
               background: 'none',
               border: 'none',
-              color: 'var(--text-primary, #fff)',
+              color: 'var(--text-primary)',
               cursor: 'pointer',
               padding: '6px'
             }}
             aria-label="Toggle Navigation"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -273,42 +423,35 @@ export default function Dashboard() {
 
       {/* Mobile Nav Dropdown */}
       {mobileMenuOpen && (
-        <div style={{
-          backgroundColor: 'var(--bg-surface, #111827)',
-          borderBottom: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))',
+        <nav aria-label="Mobile navigation" className="dashboard-mobile-nav" style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderBottom: '1px solid var(--border-subtle)',
           padding: '12px 20px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px'
+          gap: '4px'
         }}>
-          {[
-            { label: 'Dashboard', path: '/dashboard' },
-            { label: 'New Interview', path: '/interview/setup' },
-            { label: 'History', path: '/history' },
-            { label: 'Skill Gap', path: '/skills' },
-            { label: 'Prep Plan', path: '/plan' },
-            { label: 'Coding Practice', path: '/interview/setup?mode=live_coding' }
-          ].map((item) => (
-            <Link
-              key={item.label}
-              to={item.path}
-              onClick={() => setMobileMenuOpen(false)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '6px',
-                color: 'var(--text-primary, #fff)',
-                textDecoration: 'none',
-                fontSize: '0.9rem'
-              }}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </div>
+          {DASHBOARD_NAV_ITEMS.map((item) => {
+            const isActive = location.pathname === item.to;
+            return (
+              <Link
+                key={item.feature}
+                to={item.to}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`dashboard-mobile-nav-link${isActive ? ' is-active' : ''}`}
+              >
+                <span>{item.label}</span>
+                <ChevronRight size={14} />
+              </Link>
+            );
+          })}
+        </nav>
       )}
 
+      <div className="dashboard-shell">
+        <DashboardSidebar />
       {/* Main Container */}
-      <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '28px 20px 60px 20px' }}>
+      <main className="dashboard-main" style={{ maxWidth: '1120px', width: '100%', margin: '0 auto', padding: '28px 20px 60px 20px' }}>
         
         {/* Real Error State */}
         {error && (
@@ -328,7 +471,7 @@ export default function Dashboard() {
               <AlertCircle size={20} />
               <span style={{ fontSize: '0.9rem' }}>{error}</span>
             </div>
-            <Button size="sm" variant="outline" onClick={fetchDashboardData}>
+            <Button size="sm" variant="outline" fullWidth={false} onClick={() => { setError(''); setLoading(true); fetchDashboardData(); }}>
               <RotateCcw size={14} /> Retry
             </Button>
           </div>
@@ -362,8 +505,8 @@ export default function Dashboard() {
           <>
             {/* Section 1: Welcome & Motivational Section */}
             <section style={{
-              backgroundColor: 'var(--bg-surface, #111827)',
-              border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
               borderRadius: '16px',
               padding: '24px 28px',
               marginBottom: '24px',
@@ -372,16 +515,16 @@ export default function Dashboard() {
               alignItems: 'center',
               flexWrap: 'wrap',
               gap: '20px',
-              boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)'
+              boxShadow: 'var(--shadow-card)'
             }}>
               <div style={{ maxWidth: '680px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
                   <div style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
-                    color: '#f59e0b',
-                    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                    color: 'var(--warning-text, #f59e0b)',
+                    backgroundColor: 'var(--warning-subtle, rgba(245, 158, 11, 0.12))',
                     padding: '3px 10px',
                     borderRadius: '20px',
                     fontSize: '0.78rem',
@@ -391,8 +534,8 @@ export default function Dashboard() {
                     <span>{streakDays} Day Streak</span>
                   </div>
 
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted, #9ca3af)' }}>
-                    • Role Target: <strong style={{ color: 'var(--text-primary, #fff)' }}>{user?.preferences?.targetRole || 'Software Engineer'}</strong>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    • Role Target: <strong style={{ color: 'var(--text-primary)' }}>{user?.preferences?.targetRole || 'Software Engineer'}</strong>
                   </span>
                 </div>
 
@@ -400,14 +543,14 @@ export default function Dashboard() {
                   fontSize: '1.65rem',
                   fontWeight: 700,
                   margin: '0 0 8px 0',
-                  color: 'var(--text-primary, #fff)',
+                  color: 'var(--text-primary)',
                   letterSpacing: '-0.02em'
                 }}>
                   Welcome back, {user?.name || 'Engineer'}
                 </h1>
 
                 <p style={{
-                  color: 'var(--text-secondary, #9ca3af)',
+                  color: 'var(--text-secondary)',
                   margin: 0,
                   fontSize: '0.92rem',
                   lineHeight: '1.5'
@@ -420,34 +563,17 @@ export default function Dashboard() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <Button
                   variant="primary"
+                  fullWidth={false}
                   onClick={() => navigate('/interview/setup')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '0 20px',
-                    height: '42px',
-                    fontSize: '0.9rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
                 >
                   <Play size={15} fill="currentColor" />
                   <span>Start New Interview</span>
                 </Button>
-                
+
                 <Button
                   variant="secondary"
+                  fullWidth={false}
                   onClick={() => navigate('/interview/setup?mode=live_coding')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '0 16px',
-                    height: '42px',
-                    fontSize: '0.9rem',
-                    fontWeight: 500
-                  }}
                 >
                   <Code2 size={16} />
                   <span>Practice Coding</span>
@@ -634,20 +760,20 @@ export default function Dashboard() {
                           </span>
                         </div>
 
-                        <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '0 0 4px 0', color: '#fff' }}>
+                        <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '0 0 4px 0', color: 'var(--text-primary)' }}>
                           {activeSession.category} • {activeSession.difficulty}
                         </h3>
-                        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary, #9ca3af)' }}>
+                        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                           {activeSession.topic ? `Focus: ${activeSession.topic}` : `Target Role: ${activeSession.targetRole || 'Software Engineer'}`}
                         </p>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                         <Button
                           size="sm"
                           variant="primary"
+                          fullWidth={false}
                           onClick={() => navigate(`/interview/${activeSession._id}`)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                         >
                           <span>Resume Interview</span>
                           <ArrowRight size={14} />
@@ -659,8 +785,8 @@ export default function Dashboard() {
                           onClick={() => handleDiscardSession(activeSession._id)}
                           style={{
                             background: 'none',
-                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                            color: 'var(--text-muted, #9ca3af)',
+                            border: '1px solid var(--border-subtle)',
+                            color: 'var(--text-muted)',
                             padding: '6px 12px',
                             borderRadius: '6px',
                             fontSize: '0.8rem',
@@ -712,35 +838,36 @@ export default function Dashboard() {
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
-                                  backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                                  border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))',
+                                  backgroundColor: 'var(--bg-card-subtle)',
+                                  border: '1px solid var(--border-subtle)',
                                   borderRadius: '6px',
                                   padding: '7px 10px'
                                 }}
                               >
-                                <div 
-                                  onClick={() => handleTogglePlanTask(task.taskId, task.completed)}
-                                  style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', flex: 1, minWidth: 0 }}
-                                >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
                                   <button
                                     type="button"
                                     disabled={togglingTaskId === task.taskId}
+                                    onClick={() => handleTogglePlanTask(task.taskId, task.isCompleted)}
+                                    aria-label={`${task.isCompleted ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
                                     style={{
                                       background: 'none',
                                       border: 'none',
                                       padding: 0,
                                       cursor: 'pointer',
-                                      color: task.completed ? '#10b981' : 'var(--text-muted, #9ca3af)',
+                                      color: task.isCompleted ? '#10b981' : 'var(--text-muted, #9ca3af)',
                                       display: 'flex',
                                       alignItems: 'center'
                                     }}
                                   >
-                                    {task.completed ? <CheckSquare size={16} /> : <Square size={16} />}
+                                    {togglingTaskId === task.taskId
+                                      ? <span aria-hidden="true">…</span>
+                                      : task.isCompleted ? <CheckSquare size={16} /> : <Square size={16} />}
                                   </button>
                                   <span style={{
                                     fontSize: '0.82rem',
-                                    color: task.completed ? 'var(--text-muted, #9ca3af)' : 'var(--text-primary, #fff)',
-                                    textDecoration: task.completed ? 'line-through' : 'none',
+                                    color: task.isCompleted ? 'var(--text-muted, #9ca3af)' : 'var(--text-primary, #fff)',
+                                    textDecoration: task.isCompleted ? 'line-through' : 'none',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
                                     whiteSpace: 'nowrap'
@@ -748,9 +875,9 @@ export default function Dashboard() {
                                     {task.title}
                                   </span>
                                 </div>
-                                {task.deepLinkConfig?.category && !task.completed && (
+                                {task.deepLink && !task.isCompleted && (
                                   <Link
-                                    to={`/interview/setup?category=${encodeURIComponent(task.deepLinkConfig.category)}`}
+                                    to={task.deepLink}
                                     style={{
                                       fontSize: '0.72rem',
                                       color: '#38bdf8',
@@ -769,10 +896,10 @@ export default function Dashboard() {
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted, #9ca3af)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                           <span>Roadmap Progress: {currentPlan.progressPercentage || 0}%</span>
-                          <div style={{ width: '120px', height: '6px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ width: `${currentPlan.progressPercentage || 0}%`, height: '100%', backgroundColor: '#2563eb' }} />
+                          <div style={{ width: '120px', height: '6px', backgroundColor: 'var(--bg-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                            <div style={{ width: `${currentPlan.progressPercentage || 0}%`, height: '100%', backgroundColor: 'var(--primary, #2563eb)' }} />
                           </div>
                         </div>
                       </div>
@@ -785,20 +912,20 @@ export default function Dashboard() {
             {/* Empty State for Brand-New User (0 Completed Sessions) */}
             {stats.completedCount === 0 ? (
               <section style={{
-                backgroundColor: 'var(--bg-surface, #111827)',
-                border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: '16px',
                 padding: '48px 32px',
                 textAlign: 'center',
-                boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
+                boxShadow: 'var(--shadow-card)',
                 marginBottom: '24px'
               }}>
                 <div style={{
                   width: '64px',
                   height: '64px',
                   borderRadius: '16px',
-                  backgroundColor: 'rgba(37, 99, 235, 0.15)',
-                  color: '#3b82f6',
+                  backgroundColor: 'var(--primary-subtle)',
+                  color: 'var(--primary-text)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -807,14 +934,14 @@ export default function Dashboard() {
                   <Compass size={32} />
                 </div>
 
-                <h2 style={{ fontSize: '1.45rem', fontWeight: 700, margin: '0 0 10px 0', color: '#fff' }}>
+                <h2 style={{ fontSize: '1.45rem', fontWeight: 700, margin: '0 0 10px 0', color: 'var(--text-primary)' }}>
                   Ready for your first AI Mock Interview?
                 </h2>
 
                 <p style={{
                   maxWidth: '560px',
                   margin: '0 auto 32px auto',
-                  color: 'var(--text-secondary, #9ca3af)',
+                  color: 'var(--text-secondary)',
                   fontSize: '0.94rem',
                   lineHeight: '1.6'
                 }}>
@@ -831,52 +958,52 @@ export default function Dashboard() {
                   textAlign: 'left'
                 }}>
                   <div style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                    border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    border: '1px solid var(--border-subtle)',
                     borderRadius: '12px',
                     padding: '20px'
                   }}>
-                    <div style={{ color: '#3b82f6', fontWeight: 800, fontSize: '0.85rem', marginBottom: '6px' }}>
+                    <div style={{ color: 'var(--primary-text)', fontWeight: 800, fontSize: '0.85rem', marginBottom: '6px' }}>
                       STEP 01
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: '#fff' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: 'var(--text-primary)' }}>
                       Pick Category & Mode
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted, #9ca3af)', lineHeight: '1.4' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.4' }}>
                       Select from Java, Python, React, SQL, DSA, or Live Coding Studio.
                     </div>
                   </div>
 
                   <div style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                    border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    border: '1px solid var(--border-subtle)',
                     borderRadius: '12px',
                     padding: '20px'
                   }}>
-                    <div style={{ color: '#10b981', fontWeight: 800, fontSize: '0.85rem', marginBottom: '6px' }}>
+                    <div style={{ color: 'var(--success-text, #10b981)', fontWeight: 800, fontSize: '0.85rem', marginBottom: '6px' }}>
                       STEP 02
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: '#fff' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: 'var(--text-primary)' }}>
                       Realistic AI Questions
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted, #9ca3af)', lineHeight: '1.4' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.4' }}>
                       Experience adaptive follow-ups that challenge and probe your answers in depth.
                     </div>
                   </div>
 
                   <div style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                    border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    border: '1px solid var(--border-subtle)',
                     borderRadius: '12px',
                     padding: '20px'
                   }}>
                     <div style={{ color: '#a855f7', fontWeight: 800, fontSize: '0.85rem', marginBottom: '6px' }}>
                       STEP 03
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: '#fff' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '4px', color: 'var(--text-primary)' }}>
                       Diagnostic Scorecard
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted, #9ca3af)', lineHeight: '1.4' }}>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.4' }}>
                       Unlock role readiness metrics, skill gap insights, and a daily revision roadmap.
                     </div>
                   </div>
@@ -884,16 +1011,9 @@ export default function Dashboard() {
 
                 <Button
                   variant="primary"
+                  size="lg"
+                  fullWidth={false}
                   onClick={() => navigate('/interview/setup')}
-                  style={{
-                    padding: '0 28px',
-                    height: '46px',
-                    fontSize: '0.95rem',
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '10px'
-                  }}
                 >
                   <Play size={16} fill="currentColor" />
                   <span>Take Your First Interview</span>
@@ -941,9 +1061,9 @@ export default function Dashboard() {
                           alignItems: 'flex-end',
                           gap: '10px',
                           padding: '16px 8px 8px 8px',
-                          backgroundColor: 'rgba(0, 0, 0, 0.2)',
+                          backgroundColor: 'var(--bg-card-subtle)',
                           borderRadius: '10px',
-                          border: '1px solid rgba(255, 255, 255, 0.05)',
+                          border: '1px solid var(--border-subtle)',
                           marginBottom: '16px',
                           overflowX: 'auto'
                         }}>
@@ -1056,38 +1176,19 @@ export default function Dashboard() {
                         <Link
                           key={session._id || idx}
                           to={`/interview/${session._id}/results`}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                            border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))',
-                            borderRadius: '8px',
-                            padding: '10px 14px',
-                            textDecoration: 'none',
-                            color: 'inherit',
-                            transition: 'all 0.15s ease'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
-                            e.currentTarget.style.borderColor = 'var(--border-subtle, rgba(255, 255, 255, 0.06))';
-                          }}
+                          className="dashboard-session-link"
                         >
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontWeight: 600, fontSize: '0.88rem', color: '#fff' }}>
+                              <span style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
                                 {session.category}
                               </span>
                               <span style={{
                                 fontSize: '0.7rem',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                                color: 'var(--text-muted, #9ca3af)'
+                                backgroundColor: 'var(--bg-tag)',
+                                color: 'var(--text-muted)'
                               }}>
                                 {session.difficulty}
                               </span>
@@ -1136,6 +1237,133 @@ export default function Dashboard() {
               </div>
             )}
 
+            <section className="dashboard-discovery-grid" aria-label="Learning overview">
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Pick up a topic</p>
+                    <h2>Popular DSA topics</h2>
+                  </div>
+                  <Link to="/interview/setup?category=DSA" aria-label="Browse DSA topics"><ArrowRight size={17} /></Link>
+                </div>
+                {dsaTopics.length ? (
+                  <div className="dashboard-topic-grid">
+                    {dsaTopics.slice(0, 4).map((topic) => (
+                      <Link
+                        key={topic}
+                        to={`/interview/setup?category=DSA&topic=${encodeURIComponent(topic)}`}
+                        className="dashboard-topic-link"
+                      >
+                        <span>{topic}</span><ArrowRight size={14} />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dashboard-empty-inline">DSA topics are unavailable right now. Retry the dashboard to reload the question catalog.</p>
+                )}
+              </div>
+
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Today’s plan</p>
+                    <h2>Daily learning goal</h2>
+                  </div>
+                  <Calendar size={18} color="var(--primary-text)" />
+                </div>
+                {currentPlan && todayPlanDay?.tasks?.length ? (
+                  <>
+                    <div className="dashboard-goal-summary">
+                      <strong>{completedTodayTasks} of {todayPlanDay.tasks.length}</strong>
+                      <span>tasks completed</span>
+                    </div>
+                    <div className="dashboard-goal-progress" role="progressbar" aria-label="Today’s task completion" aria-valuenow={dailyGoalProgress} aria-valuemin="0" aria-valuemax="100">
+                      <span style={{ width: `${dailyGoalProgress}%` }} />
+                    </div>
+                    <Link className="dashboard-inline-link" to="/plan">Open study planner <ArrowRight size={14} /></Link>
+                  </>
+                ) : (
+                  <>
+                    <p className="dashboard-empty-inline">Create a study plan to set a daily learning goal.</p>
+                    <Link className="dashboard-inline-link" to="/plan">Create a study plan <ArrowRight size={14} /></Link>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="dashboard-discovery-grid" aria-label="Recommended practice">
+              <div className="dashboard-feature-card dashboard-problem-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">From the question bank</p>
+                    <h2>Problem of the Day</h2>
+                  </div>
+                  <span className="dashboard-difficulty">{problemOfTheDay?.difficulty || 'DSA'}</span>
+                </div>
+                {problemOfTheDay ? (
+                  <>
+                    <p className="dashboard-problem-title">{problemOfTheDay.questionText}</p>
+                    <p className="dashboard-problem-meta">{problemOfTheDay.topic || 'Data Structures and Algorithms'}</p>
+                    <Link
+                      className="dashboard-inline-link"
+                      to={`/interview/setup?category=DSA&topic=${encodeURIComponent(problemOfTheDay.topic || 'DSA')}`}
+                    >
+                      Practice this topic <ArrowRight size={14} />
+                    </Link>
+                  </>
+                ) : (
+                  <p className="dashboard-empty-inline">No DSA questions are available in the question bank yet.</p>
+                )}
+              </div>
+
+              <div className="dashboard-feature-card">
+                <div className="dashboard-card-heading">
+                  <div>
+                    <p className="dashboard-card-eyebrow">Based on the DSA question bank</p>
+                    <h2>Recommended problems</h2>
+                  </div>
+                  <Code2 size={18} color="var(--primary-text)" />
+                </div>
+                {recommendedProblemList.length ? (
+                  <div className="dashboard-recommendation-list">
+                    {recommendedProblemList.map((problem) => (
+                      <Link
+                        key={problem._id}
+                        to={`/interview/setup?category=DSA&topic=${encodeURIComponent(problem.topic || 'DSA')}`}
+                      >
+                        <span><strong>{problem.topic || 'DSA practice'}</strong><small>{problem.difficulty || 'Practice'} · Question bank</small></span>
+                        <ChevronRight size={15} />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dashboard-empty-inline">Recommended coding prompts will appear when the DSA bank has available questions.</p>
+                )}
+              </div>
+            </section>
+
+            <section className="dashboard-feature-card dashboard-achievements-card" aria-label="Achievements">
+              <div className="dashboard-card-heading">
+                <div>
+                  <p className="dashboard-card-eyebrow">Earned from your activity</p>
+                  <h2>Achievements</h2>
+                </div>
+                <Award size={19} color="var(--primary-text)" />
+              </div>
+              {earnedAchievements.length ? (
+                <div className="dashboard-achievement-list">
+                  {earnedAchievements.map((achievement) => (
+                    <div key={achievement.title} className="dashboard-achievement-item">
+                      <span><Award size={16} /></span>
+                      <div><strong>{achievement.title}</strong><small>{achievement.detail}</small></div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="dashboard-empty-inline">Complete a mock interview, a study streak, or your current plan to earn your first achievement.</p>
+              )}
+            </section>
+
             {/* Quick Actions Footer Bar */}
             <section style={{
               display: 'flex',
@@ -1143,26 +1371,26 @@ export default function Dashboard() {
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: '12px',
-              backgroundColor: 'var(--bg-surface, #111827)',
-              border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
               borderRadius: '12px',
               padding: '16px 20px'
             }}>
-              <span style={{ fontSize: '0.86rem', color: 'var(--text-muted, #9ca3af)' }}>
-                Target Role: <strong style={{ color: '#fff' }}>{user?.preferences?.targetRole || 'Software Engineer'}</strong> ({user?.preferences?.preferredDifficulty || 'Medium'})
+              <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                Target Role: <strong style={{ color: 'var(--text-primary)' }}>{user?.preferences?.targetRole || 'Software Engineer'}</strong> ({user?.preferences?.preferredDifficulty || 'Medium'})
               </span>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <Button size="sm" variant="outline" onClick={() => navigate('/skills')}>
+                <Button size="sm" variant="outline" fullWidth={false} onClick={() => navigate('/skills')}>
                   <Target size={14} /> View Skill Gaps
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => navigate('/plan')}>
+                <Button size="sm" variant="outline" fullWidth={false} onClick={() => navigate('/plan')}>
                   <Calendar size={14} /> View Prep Plan
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => navigate('/interview/setup?mode=live_coding')}>
+                <Button size="sm" variant="outline" fullWidth={false} onClick={() => navigate('/interview/setup?mode=live_coding')}>
                   <Code2 size={14} /> Practice Coding
                 </Button>
-                <Button size="sm" variant="primary" onClick={() => navigate('/interview/setup')}>
+                <Button size="sm" variant="primary" fullWidth={false} onClick={() => navigate('/interview/setup')}>
                   <Play size={14} fill="currentColor" /> Start Interview
                 </Button>
               </div>
@@ -1171,6 +1399,7 @@ export default function Dashboard() {
         )}
 
       </main>
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Interview from '../models/Interview.js';
 import CodingProblem from '../models/CodingProblem.js';
 import { generateQuestions, evaluateAnswer, reviewCodeSubmission, generateAdaptiveFollowUpQuestion, generateInterviewerReaction, isTooSimilar, generateCategoryFallbackQuestions } from '../services/ai.service.js';
-import { executeCode as executeCodeService } from '../services/codeExecution.service.js';
+import { executeCode as executeCodeService, isCodeExecutionConfigured } from '../services/codeExecution.service.js';
 import { INTERVIEW_CATALOG, normalizeCategory } from '../config/interviewCatalog.js';
 import { normalizeQuestionText } from '../utils/textNormalize.js';
 import { evaluationQueue } from '../services/evaluationQueue.js';
@@ -608,13 +608,23 @@ export const submitAnswer = async (req, res, next) => {
     try {
       evaluation = await evaluateAnswer(evalPayload, { forceHeuristic: false });
     } catch (evalErr) {
-      console.warn('[Interview Controller] Initial evaluation failed, falling back to heuristic:', evalErr.message);
-      evaluation = await evaluateAnswer(evalPayload, { forceHeuristic: true });
+      console.warn('[Interview Controller] AI evaluation failed:', evalErr.message);
+      return res.status(503).json({
+        status: 'error',
+        code: 'AI_EVALUATION_UNAVAILABLE',
+        message: 'AI evaluation is unavailable. Your answer was not saved or scored; please retry later.'
+      });
     }
 
-    // If Gemini was unavailable or skipped in synchronous pass, mark for background refinement
     const isAiEvaluated = evaluation && !evaluation.isFallback && evaluation.evaluatorLabel !== 'Basic evaluation (AI unavailable)';
-    evaluation.evaluationStatus = isAiEvaluated ? 'evaluated' : 'evaluating';
+    if (!isAiEvaluated) {
+      return res.status(503).json({
+        status: 'error',
+        code: 'AI_EVALUATION_UNAVAILABLE',
+        message: 'AI evaluation is unavailable. Your answer was not saved or scored; please retry later.'
+      });
+    }
+    evaluation.evaluationStatus = 'evaluated';
 
     // Compute or enrich voiceMetrics if voice session or voiceMetrics provided
     let processedVoiceMetrics = null;
@@ -623,10 +633,7 @@ export const submitAnswer = async (req, res, next) => {
       currentQuestion.voiceMetrics = processedVoiceMetrics;
       if (evaluation) {
         evaluation.voiceMetrics = processedVoiceMetrics;
-        if (!evaluation.scores) {
-          evaluation.scores = { technicalAccuracy: 7, completeness: 7, depth: 7, clarity: 7, communication: 7 };
-        }
-        let commScore = evaluation.scores.communication || 7;
+        let commScore = evaluation.scores.communication;
         if (processedVoiceMetrics.fillerWordsCount > 4) {
           commScore = Math.max(3, commScore - 1);
         } else if (processedVoiceMetrics.fillerWordsCount === 0 && processedVoiceMetrics.wpm >= 110 && processedVoiceMetrics.wpm <= 165) {
@@ -874,15 +881,6 @@ export const submitAnswer = async (req, res, next) => {
 
     interview.markModified('conversationHistory');
     await interview.save();
-
-    if (!isAiEvaluated && currentQuestion.userAnswer && currentQuestion.userAnswer !== '[Skipped]') {
-      evaluationQueue.enqueue({
-        interviewId: interview._id,
-        questionIndex: currentIndex,
-        questionId: currentQuestion.questionId,
-        evalArgs: evalPayload
-      });
-    }
 
     return res.status(200).json({
       status: 'success',
@@ -1378,6 +1376,14 @@ export const addMorePracticeQuestions = async (req, res, next) => {
  */
 export const executeInterviewCode = async (req, res, next) => {
   try {
+    if (!isCodeExecutionConfigured()) {
+      return res.status(503).json({
+        status: 'error',
+        code: 'CODE_RUNNER_UNAVAILABLE',
+        message: 'Code execution is unavailable until an isolated remote runner is configured.'
+      });
+    }
+
     const { id } = req.params;
     const { code, language = 'java', stdin = '' } = req.body;
 
@@ -1432,8 +1438,20 @@ export const executeInterviewCode = async (req, res, next) => {
  */
 export const submitCodeSolution = async (req, res, next) => {
   try {
+    if (!isCodeExecutionConfigured()) {
+      return res.status(503).json({
+        status: 'error',
+        code: 'CODE_RUNNER_UNAVAILABLE',
+        message: 'Code submission is unavailable until an isolated remote runner is configured.'
+      });
+    }
+
     const { id } = req.params;
     const { code, language = 'java', questionId } = req.body;
+
+    if (typeof code !== 'string' || !code.trim()) {
+      return res.status(400).json({ status: 'error', field: 'code', message: 'Code submission is required.' });
+    }
 
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(404).json({
@@ -1481,78 +1499,77 @@ export const submitCodeSolution = async (req, res, next) => {
       });
     }
 
-    // Save candidate solution code
-    currentQuestion.userAnswer = code ? code.trim() : '';
-    interview.isEvaluating = true;
-    interview.sessionState = 'evaluating';
-    await interview.save();
-
     // 1. Gather all test cases for current coding problem
     const sampleTests = currentQuestion.codingDetails?.sampleTestCases || [];
     const hiddenTests = currentQuestion.codingDetails?.hiddenTestCases || [];
     const allTests = [...sampleTests, ...hiddenTests];
-    const totalTests = Math.max(1, allTests.length);
+    const totalTests = allTests.length;
+
+    if (totalTests === 0) {
+      return res.status(422).json({
+        status: 'error',
+        code: 'NO_TEST_CASES',
+        message: 'This coding problem has no configured test cases and cannot be scored.'
+      });
+    }
 
     let testsPassed = 0;
     const testResults = [];
     const qStartTime = currentQuestion.startedAt || interview.currentQuestionStartedAt || interview.startedAt || new Date();
     const startTimeMs = Date.now();
 
-    // 2. Run Test Cases
-    if (language === 'javascript' && allTests.length > 0) {
-      // Direct in-process sandbox evaluation for JavaScript
-      for (const t of allTests) {
-        try {
-          const runner = new Function('input', `${currentQuestion.userAnswer}\nreturn solve(input);`);
-          const res = runner(t.input);
-          const actual = String(res !== undefined ? res : '').trim();
-          const expected = String(t.expectedOutput || '').trim();
-          const passed = actual === expected;
-          if (passed) testsPassed++;
-          testResults.push({ input: t.input, expected, actual, passed });
-        } catch (err) {
-          testResults.push({ input: t.input, expected: t.expectedOutput, actual: err.message, passed: false });
-        }
-      }
-    } else if (allTests.length > 0) {
-      // Remote runner (Judge0 / Mock) execution
+    // Run every sample and hidden test through the configured remote sandbox.
+    // Never evaluate candidate JavaScript inside this API process or award
+    // partial credit when the runner is unavailable.
+    const normalizeOutput = (value) => String(value ?? '').replace(/\r\n/g, '\n').trim();
+    for (const [testIndex, testCase] of allTests.entries()) {
+      let execution;
       try {
-        const firstTest = allTests[0];
-        const execOut = await executeCodeService({
-          code: currentQuestion.userAnswer,
+        execution = await executeCodeService({
+          code: code.trim(),
           language,
-          stdin: firstTest.input || '',
+          stdin: testCase.input || '',
           timeout: 5000
         });
-
-        if (execOut && execOut.status === 'success') {
-          const actual = (execOut.stdout || '').trim();
-          const expected = (firstTest.expectedOutput || '').trim();
-          if (actual === expected || execOut.provider === 'mock') {
-            testsPassed = totalTests; // Reference or mock match
-          } else {
-            testsPassed = Math.max(1, Math.floor(totalTests / 2));
-          }
-        } else {
-          testsPassed = 0;
-        }
-      } catch (e) {
-        testsPassed = Math.max(1, Math.floor(totalTests / 2));
+      } catch (executionError) {
+        console.warn('[Interview Controller] Isolated code runner request failed:', executionError.message);
+        return res.status(502).json({
+          status: 'error',
+          code: 'CODE_RUNNER_FAILED',
+          message: 'The isolated code runner could not complete this submission. Your answer was not scored.'
+        });
       }
-    } else {
-      testsPassed = 1;
+
+      if (execution?.provider !== 'judge0' || ['error', 'no_provider'].includes(execution?.status)) {
+        return res.status(502).json({
+          status: 'error',
+          code: 'CODE_RUNNER_FAILED',
+          message: 'The isolated code runner could not complete this submission. Your answer was not scored.'
+        });
+      }
+
+      const actual = normalizeOutput(execution.stdout);
+      const expected = normalizeOutput(testCase.expectedOutput);
+      const passed = execution.status === 'success' && actual === expected;
+      if (passed) testsPassed++;
+
+      // Keep hidden cases private. Only sample case results can be returned to
+      // the candidate after scoring.
+      if (testIndex < sampleTests.length) {
+        testResults.push({ input: testCase.input, expected, actual, passed });
+      }
     }
 
     const runtimeMs = Date.now() - startTimeMs;
     const testScore = Math.round((testsPassed / totalTests) * 100);
 
-    // 3. AI Code Review (with fallback)
-    let codeReview = null;
+    // 3. Require an actual AI review before producing a scored result.
+    let codeReview;
     try {
       codeReview = await reviewCodeSubmission({
         problemTitle: currentQuestion.codingDetails?.problemTitle || currentQuestion.topic || 'Coding Challenge',
         description: currentQuestion.questionText,
-        code: currentQuestion.userAnswer,
+        code: code.trim(),
         language,
         constraints: currentQuestion.codingDetails?.constraints || [],
         testsPassed,
@@ -1561,27 +1578,32 @@ export const submitCodeSolution = async (req, res, next) => {
       });
     } catch (reviewErr) {
       console.warn('[Interview Controller] Review code exception:', reviewErr.message);
-      codeReview = {
-        correctnessScore: Math.round((testsPassed / totalTests) * 10),
-        timeComplexity: 'O(n)',
-        spaceComplexity: 'O(1)',
-        edgeCasesHandled: ['Standard boundaries'],
-        edgeCasesMissed: testsPassed < totalTests ? ['Failing test case constraints'] : [],
-        readabilityScore: 7,
-        reviewScore: Math.round((testsPassed / totalTests) * 10),
-        strengths: ['Valid syntax structure', 'Addresses primary task'],
-        improvements: ['Profile edge-case bounds'],
-        betterApproach: currentQuestion.referenceAnswer ? 'Optimal algorithm provided in model answer.' : 'Consider optimized linear scan.',
-        feedback: `Automated test evaluation: ${testsPassed}/${totalTests} tests passed.`,
-        isFallback: true,
-        evaluatorLabel: 'Basic evaluation (AI unavailable)'
-      };
+      return res.status(503).json({
+        status: 'error',
+        code: 'AI_REVIEW_UNAVAILABLE',
+        message: 'AI code review is unavailable. Your solution was not scored; please retry later.'
+      });
+    }
+
+    if (
+      !codeReview
+      || codeReview.isFallback
+      || ![codeReview.correctnessScore, codeReview.readabilityScore, codeReview.reviewScore]
+        .every((score) => Number.isFinite(score) && score >= 0 && score <= 10)
+      || !Array.isArray(codeReview.strengths)
+      || !Array.isArray(codeReview.improvements)
+    ) {
+      return res.status(503).json({
+        status: 'error',
+        code: 'AI_REVIEW_UNAVAILABLE',
+        message: 'A valid AI code review is unavailable. Your solution was not scored; please retry later.'
+      });
     }
 
     // 4. Calculate Final Hybrid Score: 60% Tests + 40% Review - Hint Deductions (5% each)
     const hintsUsed = Number(req.body.hintsUsed) || currentQuestion.codingDetails?.hintsRevealed || 0;
     const hintPenalty = hintsUsed * 5;
-    const reviewScore100 = Math.min(100, (codeReview.reviewScore || 7) * 10);
+    const reviewScore100 = Math.min(100, codeReview.reviewScore * 10);
     const calculatedScore100 = Math.max(0, Math.min(100, Math.round(0.6 * testScore + 0.4 * reviewScore100 - hintPenalty)));
     const overallScore10 = Math.round((calculatedScore100 / 10) * 10) / 10;
 
@@ -1591,13 +1613,12 @@ export const submitCodeSolution = async (req, res, next) => {
       score100: calculatedScore100,
       evaluationStatus: 'evaluated',
       verdict: calculatedScore100 >= 70 ? 'correct' : (calculatedScore100 >= 40 ? 'partially_correct' : 'incorrect'),
-      feedback: codeReview.feedback || `Solution evaluated: ${testsPassed}/${totalTests} tests passed.`,
+      feedback: codeReview.feedback,
       scores: {
-        technicalAccuracy: codeReview.correctnessScore || Math.round(testScore / 10),
+        technicalAccuracy: codeReview.correctnessScore,
         completeness: Math.round(testScore / 10),
-        depth: Math.round(codeReview.reviewScore || 7),
-        clarity: codeReview.readabilityScore || 7,
-        communication: 8
+        depth: Math.round(codeReview.reviewScore),
+        clarity: Math.round(codeReview.readabilityScore)
       },
       codeReview,
       testsPassed,
@@ -1605,18 +1626,18 @@ export const submitCodeSolution = async (req, res, next) => {
       hintsUsed,
       hintPenalty,
       runtimeMs,
-      keyPointsCovered: codeReview.edgeCasesHandled || ['Primary algorithmic logic'],
-      keyPointsMissed: codeReview.edgeCasesMissed || [],
-      strengths: codeReview.strengths || [],
-      improvements: codeReview.improvements || [],
-      mistakes: codeReview.edgeCasesMissed || [],
+      keyPointsCovered: Array.isArray(codeReview.edgeCasesHandled) ? codeReview.edgeCasesHandled : [],
+      keyPointsMissed: Array.isArray(codeReview.edgeCasesMissed) ? codeReview.edgeCasesMissed : [],
+      strengths: codeReview.strengths,
+      improvements: codeReview.improvements,
+      mistakes: Array.isArray(codeReview.edgeCasesMissed) ? codeReview.edgeCasesMissed : [],
       betterAnswer: codeReview.betterApproach || currentQuestion.referenceAnswer,
-      isFallback: codeReview.isFallback || false,
-      evaluatorLabel: codeReview.evaluatorLabel || 'AI Code Evaluation',
-      confidence: 0.9
+      isFallback: false,
+      evaluatorLabel: codeReview.evaluatorLabel
     };
 
     const timeSpentSeconds = Math.max(1, Math.round((Date.now() - new Date(qStartTime).getTime()) / 1000));
+    currentQuestion.userAnswer = code.trim();
     currentQuestion.evaluation = evaluation;
     currentQuestion.submittedAt = new Date();
     currentQuestion.isAnswered = true;

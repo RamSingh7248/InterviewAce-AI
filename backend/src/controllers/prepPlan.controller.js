@@ -59,6 +59,7 @@ export const toggleTask = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const { taskId } = req.params;
+    const completed = req.body?.completed;
 
     if (!taskId) {
       return res.status(400).json({
@@ -67,7 +68,15 @@ export const toggleTask = async (req, res, next) => {
       });
     }
 
-    const updatedPlan = await toggleTaskCompletion(userId, taskId);
+    if (completed !== undefined && typeof completed !== 'boolean') {
+      return res.status(400).json({
+        status: 'error',
+        field: 'completed',
+        message: 'Task completion must be true or false.'
+      });
+    }
+
+    await toggleTaskCompletion(userId, taskId, completed);
     const activeDetails = await getActivePrepPlan(userId);
 
     return res.status(200).json({

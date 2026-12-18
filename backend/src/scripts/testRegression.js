@@ -153,14 +153,37 @@ const runTests = async () => {
 
     // 4. Questions Filtering & Search
     console.log('\n[Test Group 4] Question Filtering, Search & Reference Answer Protection:');
-    const qListRes = await fetch(`${BASE_URL}/questions?category=Java&difficulty=Medium`);
+    const qListRes = await fetch(`${BASE_URL}/questions?category=Java&difficulty=Medium&includeAnswers=true`);
     const qListData = await qListRes.json();
     assert(qListRes.status === 200, 'GET /api/questions?category=Java&difficulty=Medium returns HTTP 200');
     const questions = qListData.data?.questions || [];
     assert(questions.length > 0, `Retrieved ${questions.length} Java Medium questions`);
     // Verify answer protection
     const hasLeakedAnswer = questions.some(q => q.referenceAnswer || q.expectedKeyPoints);
-    assert(!hasLeakedAnswer, 'Reference answers and expectedKeyPoints are securely stripped from candidate list');
+    assert(!hasLeakedAnswer, 'Reference answers and expectedKeyPoints stay private even when includeAnswers=true');
+    const answerFields = [
+      'referenceAnswer',
+      'expectedKeyPoints',
+      'evaluationRubric',
+      'stepByStepExplanation',
+      'practicalExample',
+      'commonMistakes',
+      'suggestedFollowUps'
+    ];
+    assert(
+      questions.every((question) => answerFields.every((field) => !(field in question))),
+      'Candidate list omits all scoring and answer explanation fields'
+    );
+
+    if (mongoose.connection.readyState === 1 && questions[0]?._id) {
+      const questionDetailRes = await fetch(`${BASE_URL}/questions/${questions[0]._id}?includeAnswers=true`);
+      const questionDetailData = await questionDetailRes.json();
+      assert(questionDetailRes.status === 200, 'Question detail remains publicly readable');
+      assert(
+        answerFields.every((field) => !(field in (questionDetailData.data?.question || {}))),
+        'Question detail omits scoring and answer explanation fields even when includeAnswers=true'
+      );
+    }
 
     // Text search
     const searchRes = await fetch(`${BASE_URL}/questions?category=Computer Networks&topic=TCP`);
@@ -169,7 +192,7 @@ const runTests = async () => {
     assert(searchData.data?.questions?.length > 0, 'Search matches relevant Computer Networks question');
 
     // 5. Question Generation / Curated Fallback
-    console.log('\n[Test Group 5] Question Generation & Deduplication:');
+    console.log('\n[Test Group 5] Question Generation Authorization:');
     const genRes = await fetch(`${BASE_URL}/questions/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -180,9 +203,8 @@ const runTests = async () => {
       })
     });
     const genData = await genRes.json();
-    assert(genRes.status === 200, 'POST /api/questions/generate returns HTTP 200');
-    assert(Array.isArray(genData.data?.questions) && genData.data.questions.length === 2, 'Generated/retrieved exact requested count (2 questions)');
-    assert(genData.data?.questions[0]?.questionText !== genData.data?.questions[1]?.questionText, 'Returned questions are distinct (no duplicate questions)');
+    assert(genRes.status === 401, 'Unauthenticated question generation is blocked with HTTP 401');
+    assert(genData.code === 'UNAUTHENTICATED', 'Question generation reports the authentication requirement');
 
     // 6. User Auth & Session Flow (Live DB if available, otherwise API security check)
     console.log('\n[Test Group 6] Authentication & Session API Security:');

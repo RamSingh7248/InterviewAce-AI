@@ -5,7 +5,6 @@
  * NEVER execute user code directly on the backend host (no eval, vm, child_process, exec, or spawn).
  * Remote execution is delegated to configured sandboxed providers (Judge0, Piston).
  * If no provider is configured, the runner reports 'no_provider'.
- * JavaScript runs client-side in a sandboxed Web Worker.
  */
 
 const MAX_OUTPUT_BYTES = 10 * 1024; // 10 KB limit
@@ -140,46 +139,6 @@ class Judge0Provider {
 }
 
 /**
- * Mock Provider for automated testing & CI without external network dependencies
- */
-class MockProvider {
-  constructor() {
-    this.name = 'mock';
-  }
-
-  isConfigured() {
-    return true;
-  }
-
-  async execute({ code, language, stdin = '', timeoutMs = DEFAULT_TIMEOUT_MS }) {
-    const startTime = Date.now();
-
-    // Check for obvious syntax or intent
-    if (!code || !code.trim()) {
-      return {
-        status: 'error',
-        stdout: '',
-        stderr: 'Empty code submission.',
-        exitCode: 1,
-        durationMs: 5,
-        provider: 'mock'
-      };
-    }
-
-    // Simulate mock runner
-    return {
-      status: 'success',
-      stdout: `[MockRunner ${language}] Execution completed.\nInput: ${stdin || '(none)'}`,
-      stderr: '',
-      exitCode: 0,
-      durationMs: 25,
-      memoryUsedKb: 2048,
-      provider: 'mock'
-    };
-  }
-}
-
-/**
  * Null Provider when no remote runner is configured
  */
 class NullProvider {
@@ -191,7 +150,7 @@ class NullProvider {
     return {
       status: 'no_provider',
       stdout: '',
-      stderr: `No remote execution server (Judge0) configured in environment. JavaScript can be run safely in the browser Web Worker. You may still Submit your code for comprehensive AI evaluation and feedback.`,
+      stderr: `No isolated remote execution service (Judge0) is configured for ${language || 'this language'}.`,
       exitCode: 1,
       durationMs: 0,
       provider: 'none'
@@ -203,14 +162,8 @@ class NullProvider {
  * Factory to retrieve the active CodeRunner provider
  */
 export function getCodeRunner() {
-  const chosenProvider = (process.env.CODE_RUNNER_PROVIDER || '').toLowerCase();
-
-  if (chosenProvider === 'mock') {
-    return new MockProvider();
-  }
-
   const judge0 = new Judge0Provider();
-  if (judge0.isConfigured() || chosenProvider === 'judge0') {
+  if (judge0.isConfigured()) {
     return judge0;
   }
 

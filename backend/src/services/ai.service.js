@@ -1114,7 +1114,39 @@ Return ONLY valid JSON matching this schema:
 
       if (evalResult && typeof evalResult === 'object') {
         const validVerdicts = ['correct', 'partially_correct', 'incorrect', 'unclear', 'empty'];
-        
+        const isValidScore = (value) => Number.isFinite(value) && value >= 0 && value <= 10;
+        const scoreNames = ['technicalAccuracy', 'completeness', 'depth', 'clarity', 'communication'];
+        const dimensionNames = [
+          'technicalCorrectness',
+          'relevance',
+          'conceptualUnderstanding',
+          'completeness',
+          'explanationClarity',
+          'practicalApplication'
+        ];
+        const arrayNames = ['keyPointsCovered', 'keyPointsMissed', 'mistakes', 'strengths', 'improvements', 'followUpQuestions', 'revisionTopics'];
+        const hasValidDimensions = evalResult.dimensions
+          && dimensionNames.every((name) => (
+            isValidScore(evalResult.dimensions[name]?.score)
+            && typeof evalResult.dimensions[name]?.feedback === 'string'
+          ));
+        if (
+          !isValidScore(evalResult.overallScore)
+          || !evalResult.scores
+          || !scoreNames.every((name) => isValidScore(evalResult.scores[name]))
+          || !hasValidDimensions
+          || !arrayNames.every((name) => Array.isArray(evalResult[name]))
+          || !validVerdicts.includes(evalResult.verdict)
+          || !Number.isFinite(evalResult.confidence)
+          || evalResult.confidence < 0
+          || evalResult.confidence > 1
+          || typeof evalResult.feedback !== 'string'
+          || typeof evalResult.betterAnswer !== 'string'
+          || typeof evalResult.practicalExample !== 'string'
+        ) {
+          throw new Error('AI evaluation response did not include valid scored feedback.');
+        }
+
         const clampScore = (v, defaultVal = 5) => {
           const num = Number(v);
           return isNaN(num) ? defaultVal : Math.min(10, Math.max(0, Math.round(num * 10) / 10));
@@ -1125,32 +1157,32 @@ Return ONLY valid JSON matching this schema:
           technicalCorrectness: {
             score: clampScore(rawDims.technicalCorrectness?.score ?? evalResult.scores?.technicalAccuracy, 6),
             maxScore: 10,
-            feedback: rawDims.technicalCorrectness?.feedback || 'Accurate technical terminology and core principles.'
+          feedback: rawDims.technicalCorrectness.feedback
           },
           relevance: {
             score: clampScore(rawDims.relevance?.score ?? evalResult.scores?.communication, 7),
             maxScore: 10,
-            feedback: rawDims.relevance?.feedback || 'Directly addresses the prompt.'
+          feedback: rawDims.relevance.feedback
           },
           conceptualUnderstanding: {
             score: clampScore(rawDims.conceptualUnderstanding?.score ?? evalResult.scores?.depth, 6),
             maxScore: 10,
-            feedback: rawDims.conceptualUnderstanding?.feedback || 'Demonstrates understanding of underlying mechanics.'
+          feedback: rawDims.conceptualUnderstanding.feedback
           },
           completeness: {
             score: clampScore(rawDims.completeness?.score ?? evalResult.scores?.completeness, 5),
             maxScore: 10,
-            feedback: rawDims.completeness?.feedback || 'Addresses key conceptual areas.'
+          feedback: rawDims.completeness.feedback
           },
           explanationClarity: {
             score: clampScore(rawDims.explanationClarity?.score ?? evalResult.scores?.clarity, 7),
             maxScore: 10,
-            feedback: rawDims.explanationClarity?.feedback || 'Structured technical communication.'
+          feedback: rawDims.explanationClarity.feedback
           },
           practicalApplication: {
             score: clampScore(rawDims.practicalApplication?.score ?? evalResult.scores?.depth, 6),
             maxScore: 10,
-            feedback: rawDims.practicalApplication?.feedback || 'Relevant production considerations.'
+          feedback: rawDims.practicalApplication.feedback
           }
         };
 
@@ -1166,9 +1198,7 @@ Return ONLY valid JSON matching this schema:
 
         const score100 = Math.round(calculatedScore * 10);
 
-        const derivedVerdict = validVerdicts.includes(evalResult.verdict)
-          ? evalResult.verdict
-          : (calculatedScore >= 7.5 ? 'correct' : calculatedScore >= 4.5 ? 'partially_correct' : 'incorrect');
+        const derivedVerdict = evalResult.verdict;
 
         const scores = {
           technicalAccuracy: clampScore(evalResult.scores?.technicalAccuracy ?? dimensions.technicalCorrectness.score, 6),
@@ -1179,24 +1209,13 @@ Return ONLY valid JSON matching this schema:
         };
 
         const keyPointsCovered = Array.isArray(evalResult.keyPointsCovered) ? evalResult.keyPointsCovered : [];
-        const keyPointsMissed = Array.isArray(evalResult.keyPointsMissed)
-          ? evalResult.keyPointsMissed
-          : (Array.isArray(evalResult.missingConcepts) ? evalResult.missingConcepts : []);
+        const keyPointsMissed = evalResult.keyPointsMissed;
 
-        const mistakes = Array.isArray(evalResult.mistakes)
-          ? evalResult.mistakes
-          : (Array.isArray(evalResult.incorrectStatements) ? evalResult.incorrectStatements : []);
-
-        const strengths = Array.isArray(evalResult.strengths) && evalResult.strengths.length > 0
-          ? evalResult.strengths
-          : ['Demonstrated valid technical intent and relevant terminology.'];
-
-        const improvements = Array.isArray(evalResult.improvements) && evalResult.improvements.length > 0
-          ? evalResult.improvements
-          : (Array.isArray(evalResult.suggestions) && evalResult.suggestions.length > 0 ? evalResult.suggestions : [`Continue refining production trade-offs in ${category}.`]);
-
-        const betterAnswer = evalResult.betterAnswer || evalResult.idealAnswer || referenceAnswer || (expectedKeyPoints.length > 0 ? expectedKeyPoints.join('. ') : '');
-        const confidence = typeof evalResult.confidence === 'number' ? Math.min(1, Math.max(0, evalResult.confidence)) : 0.92;
+        const mistakes = evalResult.mistakes;
+        const strengths = evalResult.strengths;
+        const improvements = evalResult.improvements;
+        const betterAnswer = evalResult.betterAnswer;
+        const confidence = evalResult.confidence;
 
         const geminiOutput = {
           overallScore: calculatedScore,
@@ -1216,19 +1235,15 @@ Return ONLY valid JSON matching this schema:
           verdict: derivedVerdict,
           depthRating: evalResult.depthRating || (calculatedScore >= 7 ? 'in-depth' : calculatedScore >= 4 ? 'adequate' : 'superficial'),
           accuracyRating: evalResult.accuracyRating || (calculatedScore >= 7 ? 'accurate' : calculatedScore >= 4 ? 'mostly_accurate' : 'misconceptions'),
-          feedback: evalResult.feedback || `Answer evaluated for ${targetRole} (${experienceLevel}).`,
+          feedback: evalResult.feedback,
           missingConcepts: keyPointsMissed,
           incorrectStatements: mistakes,
           corrections: Array.isArray(evalResult.corrections) ? evalResult.corrections : [],
           suggestions: improvements,
           idealAnswer: betterAnswer,
-          practicalExample: evalResult.practicalExample || defaultPracticalExample,
-          followUpQuestions: Array.isArray(evalResult.followUpQuestions) && evalResult.followUpQuestions.length > 0
-            ? evalResult.followUpQuestions.slice(0, 2)
-            : defaultFollowUps,
-          revisionTopics: Array.isArray(evalResult.revisionTopics) && evalResult.revisionTopics.length > 0
-            ? evalResult.revisionTopics
-            : defaultRevisionTopics,
+          practicalExample: evalResult.practicalExample,
+          followUpQuestions: evalResult.followUpQuestions.slice(0, 2),
+          revisionTopics: evalResult.revisionTopics,
           dimensions
         };
 
@@ -2058,18 +2073,34 @@ Do not include markdown code fences outside the JSON. Return only the raw JSON.`
     const rawAi = await callGemini(prompt, 'You are an expert technical interviewer evaluating code submissions. Output only JSON.', 9000);
     const clean = rawAi.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
     const parsed = JSON.parse(clean);
+    const scoreFields = ['correctnessScore', 'readabilityScore', 'reviewScore'];
+    if (
+      !parsed
+      || typeof parsed !== 'object'
+      || scoreFields.some((field) => !Number.isFinite(parsed[field]) || parsed[field] < 0 || parsed[field] > 10)
+      || !Array.isArray(parsed.edgeCasesHandled)
+      || !Array.isArray(parsed.edgeCasesMissed)
+      || !Array.isArray(parsed.strengths)
+      || !Array.isArray(parsed.improvements)
+      || typeof parsed.timeComplexity !== 'string'
+      || typeof parsed.spaceComplexity !== 'string'
+      || typeof parsed.feedback !== 'string'
+    ) {
+      throw new Error('AI code review response did not match the required scoring schema.');
+    }
+
     return {
-      correctnessScore: Number(parsed.correctnessScore) || 7,
-      timeComplexity: parsed.timeComplexity || 'O(n)',
-      spaceComplexity: parsed.spaceComplexity || 'O(1)',
-      edgeCasesHandled: Array.isArray(parsed.edgeCasesHandled) ? parsed.edgeCasesHandled : ['Standard input ranges'],
-      edgeCasesMissed: Array.isArray(parsed.edgeCasesMissed) ? parsed.edgeCasesMissed : [],
-      readabilityScore: Number(parsed.readabilityScore) || 7,
-      reviewScore: Number(parsed.reviewScore) || 7,
-      strengths: Array.isArray(parsed.strengths) ? parsed.strengths : ['Valid algorithmic logic'],
-      improvements: Array.isArray(parsed.improvements) ? parsed.improvements : ['Optimize space usage'],
-      betterApproach: parsed.betterApproach || 'Consider two-pointer or prefix-sum optimizations where applicable.',
-      feedback: parsed.feedback || 'Code successfully reviewed by AI.',
+      correctnessScore: parsed.correctnessScore,
+      timeComplexity: parsed.timeComplexity,
+      spaceComplexity: parsed.spaceComplexity,
+      edgeCasesHandled: parsed.edgeCasesHandled,
+      edgeCasesMissed: parsed.edgeCasesMissed,
+      readabilityScore: parsed.readabilityScore,
+      reviewScore: parsed.reviewScore,
+      strengths: parsed.strengths,
+      improvements: parsed.improvements,
+      betterApproach: typeof parsed.betterApproach === 'string' ? parsed.betterApproach : '',
+      feedback: parsed.feedback,
       isFallback: false,
       evaluatorLabel: 'Gemini Code Review'
     };

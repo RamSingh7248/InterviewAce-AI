@@ -295,6 +295,7 @@ const runFeature3Tests = async () => {
     assert(startRes.status === 201, 'Should start interview session HTTP 201');
     const interviewId = startData.interview._id;
     const firstQ = startData.interview.questions[0];
+    let aiEvaluationAvailable = false;
 
     await test('Submits answer, persists evaluation in MongoDB with dimensions, and exposes full results', async () => {
       const submitRes = await fetch(`${BASE_URL}/interviews/${interviewId}/answer`, {
@@ -309,8 +310,18 @@ const runFeature3Tests = async () => {
         })
       });
       const submitData = await submitRes.json();
+      if (submitRes.status === 503 && submitData.code === 'AI_EVALUATION_UNAVAILABLE') {
+        aiEvaluationAvailable = false;
+        assert(!submitData.evaluation, 'Unavailable AI evaluation must not include heuristic scores');
+        const dbDoc = await Interview.findById(interviewId).lean();
+        assert(dbDoc.questions[0].isAnswered === false, 'Question remains unanswered when no AI score is available');
+        assert(dbDoc.questions[0].evaluation?.score === undefined, 'No heuristic evaluation score is persisted');
+        return;
+      }
+
       assert(submitRes.status === 200, `Answer submission should succeed HTTP 200, got: ${submitRes.status}`);
       assert(submitData.evaluation, 'Should return evaluation payload');
+      assert(submitData.evaluation.isFallback === false, 'Returned score must be a real AI evaluation, not a heuristic fallback');
       assert(typeof submitData.evaluation.score === 'number', 'Evaluation must have numeric score');
       assert(submitData.evaluation.dimensions, 'Evaluation must have dimensions object');
       assert(Array.isArray(submitData.evaluation.strengths), 'Evaluation must have strengths');
@@ -321,6 +332,7 @@ const runFeature3Tests = async () => {
       assert(dbDoc.questions[0].userAnswer.includes('ConcurrentHashMap'), 'userAnswer must be persisted in DB');
       assert(dbDoc.questions[0].evaluation.score !== undefined, 'evaluation.score must be persisted');
       assert(dbDoc.questions[0].evaluation.dimensions !== undefined, 'evaluation.dimensions must be persisted');
+      aiEvaluationAvailable = true;
     });
 
     await test('Safe retry re-evaluates active question without duplicating questions', async () => {
@@ -337,12 +349,16 @@ const runFeature3Tests = async () => {
         })
       });
       const retryData = await retryRes.json();
-      assert(retryRes.status === 200, `Retry should return HTTP 200, got: ${retryRes.status}`);
-      assert(retryData.evaluation, 'Retry should return newly evaluated data');
-
       const postDoc = await Interview.findById(interviewId).lean();
       assert(postDoc.questions.length === preCount, `Question count must remain exactly ${preCount} without duplicate records`);
-      assert(postDoc.questions[0].userAnswer.includes('Compare-And-Swap'), 'Updated answer should be persisted');
+      if (!aiEvaluationAvailable) {
+        assert(retryRes.status === 503 && retryData.code === 'AI_EVALUATION_UNAVAILABLE', 'Retry reports unavailable AI without fabricating a score');
+        assert(postDoc.questions[0].evaluation?.score === undefined, 'Retry does not persist a heuristic score');
+      } else {
+        assert(retryRes.status === 200, `Retry should return HTTP 200, got: ${retryRes.status}`);
+        assert(retryData.evaluation?.isFallback === false, 'Retry score must come from a real AI evaluation');
+        assert(postDoc.questions[0].userAnswer.includes('Compare-And-Swap'), 'Updated answer should be persisted');
+      }
     });
 
     await test('Enforces authentication and interview session ownership', async () => {
@@ -388,7 +404,30 @@ const runFeature3Tests = async () => {
           answer: 'Multithreading in Java uses synchronized blocks and ReentrantLock to establish mutual exclusion and prevent race conditions.'
         })
       });
-      assert(finishRes.status === 200, 'Finishing question should succeed');
+      if (!aiEvaluationAvailable) {
+        const finishData = await finishRes.json();
+        assert(
+          finishRes.status === 503 && finishData.code === 'AI_EVALUATION_UNAVAILABLE',
+          'Finishing without an AI provider reports evaluation unavailable'
+        );
+        const finalDoc = await Interview.findById(interviewId).lean();
+        assert(finalDoc.status === 'in_progress', 'Interview is not marked completed without verified evaluations');
+        assert(finalDoc.finalScore === undefined, 'No aggregate score is written without verified evaluations');
+        assert(finalDoc.dimensionScores === undefined, 'No aggregate dimensions are written without verified evaluations');
+        assert(finalDoc.questions.every((question) => question.evaluation?.score === undefined), 'No heuristic question scores are persisted');
+
+        const skillOverviewRes = await fetch(`${BASE_URL}/skills/overview`, {
+          headers: { 'Authorization': `Bearer ${tokenA}` }
+        });
+        const skillOverviewData = await skillOverviewRes.json();
+        assert(skillOverviewRes.status === 200, 'GET /api/skills/overview should succeed HTTP 200');
+        assert((skillOverviewData.data?.totalEvaluatedQuestions || 0) === 0, 'Unverified answers are excluded from skill analytics');
+        const analytics = await getUserSkillAnalytics(userA._id);
+        assert((analytics.totalEvaluatedQuestions || 0) === 0, 'No evaluated topic is counted when AI review is unavailable');
+        return;
+      }
+
+      assert(finishRes.status === 200, 'Finishing question should succeed with a verified AI evaluation');
 
       // Fetch Skill Gap Overview for User A
       const skillOverviewRes = await fetch(`${BASE_URL}/skills/overview`, {

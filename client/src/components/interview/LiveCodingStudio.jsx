@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import Button from '../ui/Button';
 import api from '../../services/api';
-import { runInWebWorker } from '../../utils/webWorkerRunner';
 
 const STARTER_TEMPLATES = {
   java: `public class Main {
@@ -129,10 +128,27 @@ export default function LiveCodingStudio({
   const [activeConsoleTab, setActiveConsoleTab] = useState('output'); // 'output' | 'input'
   const [executing, setExecuting] = useState(false);
   const [submittingSolution, setSubmittingSolution] = useState(false);
+  const [runnerAvailable, setRunnerAvailable] = useState(false);
+  const [checkingRunner, setCheckingRunner] = useState(true);
   const [executionResult, setExecutionResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [showReference, setShowReference] = useState(false);
   const [showHint, setShowHint] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    api.get('/health')
+      .then((response) => {
+        if (mounted) setRunnerAvailable(response.data?.codeExecutionAvailable === true);
+      })
+      .catch(() => {
+        if (mounted) setRunnerAvailable(false);
+      })
+      .finally(() => {
+        if (mounted) setCheckingRunner(false);
+      });
+    return () => { mounted = false; };
+  }, []);
 
   // Sync state when active question changes
   useEffect(() => {
@@ -167,30 +183,28 @@ export default function LiveCodingStudio({
 
   const [hintsRevealedCount, setHintsRevealedCount] = useState(currentQ?.codingDetails?.hintsRevealed || 0);
 
-  // Run Code: uses sandboxed Web Worker for JavaScript, or remote runner for others
+  // Candidate code runs only through the configured isolated remote runner.
   const handleRunCode = async () => {
     if (executing || submittingSolution) return;
+    if (!runnerAvailable) {
+      setErrorMsg('Code execution is paused until an isolated remote runner is configured.');
+      return;
+    }
     setErrorMsg('');
     setExecuting(true);
     setActiveConsoleTab('output');
 
     try {
-      if (selectedLang === 'javascript') {
-        const sampleIn = stdin || (currentQ?.codingDetails?.sampleTestCases?.[0]?.input || '');
-        const res = await runInWebWorker({ code, stdin: sampleIn, timeoutMs: 3000 });
-        setExecutionResult(res);
-      } else {
-        const response = await api.post(`/interviews/${interview._id}/code/execute`, {
-          code,
-          language: selectedLang,
-          stdin
-        });
+      const response = await api.post(`/interviews/${interview._id}/code/execute`, {
+        code,
+        language: selectedLang,
+        stdin
+      });
 
-        if (response.data && response.data.status === 'success' && response.data.execution) {
-          setExecutionResult(response.data.execution);
-        } else {
-          setErrorMsg('Code execution completed without valid output.');
-        }
+      if (response.data && response.data.status === 'success' && response.data.execution) {
+        setExecutionResult(response.data.execution);
+      } else {
+        setErrorMsg('Code execution completed without valid output.');
       }
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Execution request failed.';
@@ -224,6 +238,10 @@ export default function LiveCodingStudio({
   // Submit Solution via POST /api/interviews/:id/code/submit
   const handleSubmitSolution = async () => {
     if (executing || submittingSolution) return;
+    if (!runnerAvailable) {
+      setErrorMsg('Code submission is paused until an isolated remote runner is configured.');
+      return;
+    }
     if (!code.trim()) {
       setErrorMsg('Please write your solution code before submitting.');
       return;
@@ -913,7 +931,8 @@ export default function LiveCodingStudio({
                 <button
                   type="button"
                   onClick={handleRunCode}
-                  disabled={executing || submittingSolution}
+                  disabled={executing || submittingSolution || checkingRunner || !runnerAvailable}
+                  title={!runnerAvailable ? 'An isolated remote code runner is not configured.' : 'Run code in the isolated remote runner'}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -925,7 +944,8 @@ export default function LiveCodingStudio({
                     padding: '6px 14px',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    cursor: executing ? 'not-allowed' : 'pointer',
+                    cursor: executing || checkingRunner || !runnerAvailable ? 'not-allowed' : 'pointer',
+                    opacity: runnerAvailable ? 1 : 0.55,
                     boxShadow: '0 2px 6px rgba(35, 134, 54, 0.4)',
                     transition: 'all 0.15s ease'
                   }}
@@ -937,7 +957,8 @@ export default function LiveCodingStudio({
                 <button
                   type="button"
                   onClick={handleSubmitSolution}
-                  disabled={executing || submittingSolution || isEvaluated}
+                  disabled={executing || submittingSolution || isEvaluated || checkingRunner || !runnerAvailable}
+                  title={!runnerAvailable ? 'An isolated remote code runner is not configured.' : 'Submit for isolated test execution and AI review'}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -949,7 +970,8 @@ export default function LiveCodingStudio({
                     padding: '6px 16px',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    cursor: isEvaluated ? 'default' : (submittingSolution ? 'not-allowed' : 'pointer'),
+                    cursor: isEvaluated ? 'default' : (submittingSolution || checkingRunner || !runnerAvailable ? 'not-allowed' : 'pointer'),
+                    opacity: runnerAvailable || isEvaluated ? 1 : 0.55,
                     boxShadow: isEvaluated ? 'none' : '0 2px 8px rgba(37, 99, 235, 0.4)',
                     transition: 'all 0.15s ease'
                   }}
@@ -969,6 +991,20 @@ export default function LiveCodingStudio({
               fontSize: '0.82rem',
               color: '#c9d1d9'
             }}>
+              {!checkingRunner && !runnerAvailable && (
+                <div role="status" style={{
+                  padding: '10px 12px',
+                  marginBottom: '10px',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                  color: '#fbbf24',
+                  fontFamily: 'Inter, sans-serif',
+                  fontSize: '0.8rem'
+                }}>
+                  Code execution is paused until an isolated remote runner is configured. Your code will not be scored without real test execution.
+                </div>
+              )}
               {errorMsg && (
                 <div style={{
                   display: 'flex',
@@ -1041,7 +1077,9 @@ export default function LiveCodingStudio({
                     </div>
                   ) : (
                     <div style={{ color: '#8b949e', fontStyle: 'italic', padding: '16px 0' }}>
-                      Click "Run Code" to compile and execute your program, or "Submit Solution" to receive an in-depth AI algorithmic assessment.
+                      {runnerAvailable
+                        ? 'Run code in the isolated sandbox, or submit it for test execution and AI review.'
+                        : 'Code execution and scoring are paused until an isolated remote runner is configured.'}
                     </div>
                   )}
                 </div>

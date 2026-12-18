@@ -7,16 +7,21 @@ export const Button = ({
   onClick,
   disabled = false,
   variant = 'primary', // 'primary' | 'secondary' | 'outline'
+  size = 'md', // 'sm' | 'md' | 'lg'
   fullWidth = true,
   className = '',
-  icon = null
+  style,
+  icon = null,
+  ...rest
 }) => {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`btn btn-${variant} ${fullWidth ? 'btn-block' : ''} ${className}`}
+      style={style}
+      className={`btn btn-${variant} btn-${size} ${fullWidth ? 'btn-block' : ''} ${className}`}
+      {...rest}
     >
       {icon && <span className="btn-icon">{icon}</span>}
       <span>{children}</span>

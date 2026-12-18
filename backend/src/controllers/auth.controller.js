@@ -297,11 +297,10 @@ export const verifyEmail = async (req, res, next) => {
  * POST /api/auth/resend-verification
  */
 export const resendVerificationEmail = async (req, res, next) => {
-  let localVerificationUrl = '';
   try {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ status: 'error', message: 'Please provide a valid email address.' });
+      return res.status(400).json({ status: 'error', field: 'email', message: 'Please provide a valid email address.' });
     }
 
     if (process.env.NODE_ENV === 'production' && !isEmailDeliveryConfigured()) {
@@ -320,7 +319,6 @@ export const resendVerificationEmail = async (req, res, next) => {
 
     const { token, hash } = createEmailToken();
     const verificationUrl = buildAuthLink(req, `/verify-email/${token}`);
-    localVerificationUrl = verificationUrl;
     user.emailVerificationTokenHash = hash;
     user.emailVerificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
     await user.save();

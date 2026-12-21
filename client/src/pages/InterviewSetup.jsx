@@ -1050,7 +1050,7 @@ const InterviewSetup = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)', color: 'var(--text-primary)', paddingBottom: '160px', transition: 'background-color var(--transition-fast), color var(--transition-fast)' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)', color: 'var(--text-primary)', paddingBottom: '48px', transition: 'background-color var(--transition-fast), color var(--transition-fast)' }}>
       
       {/* Header Bar */}
       <header style={{
@@ -1887,42 +1887,40 @@ const InterviewSetup = () => {
             </div>
           </div>
 
-          {/* Sticky Bottom Bar with Real-time Summary & Start Button */}
-          <div 
+          {/* In-Flow Sticky Bottom Action Bar directly below Section 7 */}
+          <div
             id="sticky-start-bar"
             style={{
-              position: 'fixed',
-              bottom: 0,
-              left: 0,
-              right: 0,
+              position: 'sticky',
+              bottom: '12px',
               backgroundColor: 'var(--bg-surface)',
-              borderTop: '1px solid var(--border-subtle)',
-              boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.18)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '14px',
+              boxShadow: '0 8px 28px rgba(0, 0, 0, 0.32)',
               zIndex: 90,
-              padding: '12px 24px',
+              padding: '14px 20px',
+              marginTop: '8px',
               transition: 'background-color var(--transition-fast), border-color var(--transition-fast)'
             }}
           >
             <div style={{
-              maxWidth: '1080px',
-              margin: '0 auto',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: '16px'
+              gap: '12px 16px'
             }}>
-              <div style={{ flex: '1 1 320px', minWidth: '240px' }}>
-                <div style={{ fontSize: '0.92rem', color: 'var(--text-primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+                <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <span>Ready to practice:</span>
                   <span style={{ color: 'var(--primary-text)', fontWeight: 700 }}>{category || 'No Category Selected'}</span>
-                  <span style={{ fontSize: '0.78rem', padding: '2px 8px', borderRadius: '4px', backgroundColor: 'var(--bg-card-subtle)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: '0.76rem', padding: '2px 8px', borderRadius: '4px', backgroundColor: 'var(--bg-card-subtle)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
                     {difficulty}
                   </span>
                   <span>•</span>
                   <span style={{ color: 'var(--warning-text)', fontWeight: 600 }}>{targetRole}</span>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
                   Mode: <strong style={{ color: 'var(--accent, #a855f7)' }}>{INTERVIEW_MODES.find(m => m.id === interviewMode)?.label}</strong>
                   {' '}• Level: <strong style={{ color: '#fb923c' }}>{EXPERIENCE_LEVELS.find(l => l.id === experienceLevel)?.label}</strong>
                   {' '}• Language: <strong style={{ color: '#38bdf8' }}>{interviewLanguage === 'hi-IN' ? 'Hindi (हिंदी)' : 'English (US)'}</strong>
@@ -1937,7 +1935,7 @@ const InterviewSetup = () => {
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: '0 1 auto', justifyContent: 'flex-end' }}>
                 {missingField && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', color: 'var(--warning-text, #f59e0b)', fontWeight: 600 }}>
                     <AlertCircle size={15} color="var(--warning-text, #f59e0b)" />
@@ -1951,7 +1949,8 @@ const InterviewSetup = () => {
                   disabled={isStartDisabled}
                   title={missingField ? `Required: ${missingField}` : (submitting ? 'Preparing questions...' : 'Start Interview Now')}
                   style={{
-                    minWidth: '220px',
+                    minWidth: '210px',
+                    width: '100%',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1960,9 +1959,9 @@ const InterviewSetup = () => {
                     color: isStartDisabled && !submitting ? 'var(--text-muted, #94a3b8)' : '#ffffff',
                     border: isStartDisabled && !submitting ? '1px solid var(--border-subtle, #cbd5e1)' : 'none',
                     borderRadius: '8px',
-                    padding: '11px 22px',
+                    padding: '12px 22px',
                     fontSize: '0.95rem',
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: isStartDisabled ? 'not-allowed' : (submitting ? 'wait' : 'pointer'),
                     opacity: submitting ? 0.85 : (isStartDisabled ? 0.65 : 1),
                     boxShadow: isStartDisabled ? 'none' : '0 4px 14px rgba(37, 99, 235, 0.35)',

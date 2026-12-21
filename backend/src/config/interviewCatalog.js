@@ -993,6 +993,44 @@ export const TECHNICAL_SUBJECTS = [
       'Asset Optimization: Modern Image Formats (WebP, AVIF), Font Loading & CDN Delivery',
       'Rendering Strategies: Client-Side Rendering (CSR), SSR, SSG & Incremental Hydration'
     ]
+  },
+  {
+    id: 'Behavioral',
+    name: 'Behavioral Interview (STAR)',
+    type: 'subject',
+    iconName: 'Briefcase',
+    description: 'Ownership, Conflict Resolution, Leadership, Ambiguity, Teamwork & Impact Stories',
+    topics: [
+      'Conflict Resolution & Collaboration',
+      'Ownership & Accountability',
+      'Ambiguity & Prioritization',
+      'Leadership & Influence',
+      'Receiving Feedback & Growth',
+      'Customer Focus & Impact',
+      'Tight Deadlines & Execution',
+      'Mentoring & Teamwork',
+      'Working Through Ambiguity',
+      'Learning Quickly'
+    ]
+  },
+  {
+    id: 'HR',
+    name: 'HR & Culture Fit Interview',
+    type: 'subject',
+    iconName: 'Briefcase',
+    description: 'Self-Introduction, Motivation, Strengths & Weaknesses, Goals, Compensation & Ethics',
+    topics: [
+      'Introduction & Background',
+      'Motivation & Role Alignment',
+      'Self-Awareness & Growth',
+      'Career Trajectory',
+      'Work Style & Communication',
+      'Role Transition',
+      'Compensation & Logistics',
+      'Workplace Flexibility',
+      'Ethics & Values',
+      'Candidate Engagement'
+    ]
   }
 ];
 
@@ -1105,7 +1143,6 @@ export const ROLE_GROUPS = [
     name: 'Architecture & Engineering Leadership',
     roles: [
       'Software Architect',
-      'Solutions Architect',
       'Technical Lead',
       'Engineering Manager'
     ]
@@ -1357,7 +1394,15 @@ const CATEGORY_ALIASES = {
   'cybersecurity': 'Cybersecurity',
   'blockchain': 'Blockchain',
   'mobile development': 'Mobile Development',
-  'accessibility & performance': 'Accessibility & Performance'
+  'accessibility & performance': 'Accessibility & Performance',
+  'behavioral': 'Behavioral',
+  'behavioral interview': 'Behavioral',
+  'behavioral interview (star)': 'Behavioral',
+  'star': 'Behavioral',
+  'hr': 'HR',
+  'hr interview': 'HR',
+  'hr & culture fit interview': 'HR',
+  'culture fit': 'HR'
 };
 
 /**

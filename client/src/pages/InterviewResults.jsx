@@ -358,20 +358,22 @@ const InterviewResults = () => {
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <Button
             variant="primary"
+            size="sm"
+            fullWidth={false}
             onClick={handleContinuePractice}
             disabled={addingQuestions}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '7px 14px', fontWeight: 700 }}
+            style={{ fontWeight: 700 }}
           >
             {addingQuestions ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
             Continue Practice (+3)
           </Button>
-          <Button variant="outline" onClick={() => navigate('/skills')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '7px 12px' }}>
+          <Button variant="outline" size="sm" fullWidth={false} onClick={() => navigate('/skills')}>
             <Target size={14} style={{ color: 'var(--primary-text)' }} /> Skill Gaps
           </Button>
-          <Button variant="secondary" onClick={() => navigate('/interview/setup')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '7px 14px' }}>
+          <Button variant="secondary" size="sm" fullWidth={false} onClick={() => navigate('/interview/setup')}>
             <RotateCcw size={14} /> New Mock
           </Button>
-          <Button variant="secondary" onClick={() => navigate('/dashboard')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '7px 14px' }}>
+          <Button variant="secondary" size="sm" fullWidth={false} onClick={() => navigate('/dashboard')}>
             <Home size={14} /> Dashboard
           </Button>
         </div>
@@ -440,6 +442,31 @@ const InterviewResults = () => {
           </div>
         )}
 
+        {/* Honest AI Fallback Notice when any answer used non-AI rubric evaluation */}
+        {evaluated.some(q => q.evaluation?.isFallback || (q.evaluation?.evaluatorLabel || '').includes('Basic evaluation')) && (
+          <div
+            role="status"
+            style={{
+              marginBottom: '20px',
+              padding: '13px 16px',
+              borderRadius: '12px',
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              backgroundColor: 'rgba(245, 158, 11, 0.12)',
+              color: 'var(--text-primary)',
+              fontSize: '0.86rem',
+              lineHeight: 1.5,
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px'
+            }}
+          >
+            <AlertTriangle size={18} style={{ color: '#f59e0b', flexShrink: 0, marginTop: '2px' }} />
+            <div>
+              <strong>Non-AI Evaluation Notice:</strong> Live Gemini AI was unavailable when one or more historical answers were graded. Those scores reflect basic rubric checks rather than live LLM evaluation.
+            </div>
+          </div>
+        )}
+
         {/* Hero Score Card */}
         <div style={{
           backgroundColor: 'var(--bg-surface)',
@@ -460,7 +487,9 @@ const InterviewResults = () => {
               <Award size={15} /> Official Mock Session Report
             </div>
             <h1 style={{ fontSize: '2rem', fontWeight: 800, margin: '4px 0 10px 0', color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
-              {interview.category} Technical Assessment
+              {['Behavioral', 'HR'].includes(interview.category)
+                ? `${interview.category} Interview Report`
+                : `${interview.category} Technical Assessment`}
             </h1>
 
             {/* Session Meta Tags */}
@@ -504,17 +533,11 @@ const InterviewResults = () => {
             <div style={{ marginTop: '16px' }}>
               <Button
                 variant="primary"
+                size="sm"
+                fullWidth={false}
                 onClick={handleContinuePractice}
                 disabled={addingQuestions}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.85rem',
-                  padding: '9px 18px',
-                  fontWeight: 700,
-                  boxShadow: '0 2px 10px rgba(56,189,248,0.25)'
-                }}
+                style={{ fontWeight: 700, boxShadow: '0 2px 10px rgba(56,189,248,0.25)' }}
               >
                 {addingQuestions ? <Loader2 size={15} className="animate-spin" /> : <PlusCircle size={15} />}
                 Add More Practice Questions to this Session

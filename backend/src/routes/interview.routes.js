@@ -14,7 +14,8 @@ import {
   executeInterviewCode,
   submitCodeSolution,
   revealCodeHint,
-  discardInterview
+  discardInterview,
+  finishInterview
 } from '../controllers/interview.controller.js';
 
 const router = express.Router();
@@ -35,6 +36,7 @@ router.patch('/:id/settings', updateInterviewSettings);
 router.post('/:id/answer', submitAnswer);
 router.post('/:id/retry', retryEvaluation);
 router.post('/:id/next', nextQuestion);
+router.post('/:id/finish', finishInterview);
 router.post('/:id/more-questions', addMorePracticeQuestions);
 router.post('/:id/code/execute', executeInterviewCode);
 router.post('/:id/code/submit', submitCodeSolution);

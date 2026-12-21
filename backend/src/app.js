@@ -97,6 +97,7 @@ app.get('/api/health', (req, res) => {
     codeExecutionAvailable: isCodeExecutionConfigured(),
     codeExecutionProvider: getCodeRunnerInfo().provider,
     codeExecutionLabel: getCodeRunnerInfo().label,
+    aiEvaluationAvailable: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length >= 10),
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString()
   });

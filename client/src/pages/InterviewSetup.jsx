@@ -114,7 +114,9 @@ const FALLBACK_SUBJECTS = [
   { id: 'Cybersecurity', label: 'Cybersecurity Fundamentals & SOC', iconName: 'ShieldCheck', desc: 'Threat Modeling, Network Defense, SIEM, Incident Response & Zero Trust' },
   { id: 'Blockchain', label: 'Blockchain Fundamentals', iconName: 'Box', desc: 'Consensus (PoW, PoS), Smart Contracts, Cryptography, EVM & Web3 Architecture' },
   { id: 'Mobile Development', label: 'Mobile Application Development', iconName: 'Smartphone', desc: 'iOS & Android Lifecycles, State Management, Offline Storage & Native APIs' },
-  { id: 'Accessibility & Performance', label: 'Accessibility & Web Performance', iconName: 'Activity', desc: 'WCAG 2.1, Core Web Vitals (LCP, FID, CLS), ARIA & Critical Rendering Path' }
+  { id: 'Accessibility & Performance', label: 'Accessibility & Web Performance', iconName: 'Activity', desc: 'WCAG 2.1, Core Web Vitals (LCP, FID, CLS), ARIA & Critical Rendering Path' },
+  { id: 'Behavioral', label: 'Behavioral Interview (STAR)', iconName: 'Briefcase', desc: 'Ownership, Conflict Resolution, Leadership, Ambiguity, Teamwork & Impact Stories' },
+  { id: 'HR', label: 'HR & Culture Fit Interview', iconName: 'Briefcase', desc: 'Self-Introduction, Motivation, Strengths & Weaknesses, Goals, Compensation & Ethics' }
 ];
 
 const CATEGORIES = FALLBACK_SUBJECTS;
@@ -669,7 +671,6 @@ const FALLBACK_ROLE_GROUPS = [
     name: 'Leadership & Arch',
     roles: [
       'Software Architect',
-      'Solutions Architect',
       'Technical Lead',
       'Engineering Manager'
     ]
@@ -834,9 +835,24 @@ const InterviewSetup = () => {
   const [focusWeakAreas, setFocusWeakAreas] = useState(false);
   const [voiceInterview, setVoiceInterview] = useState(false);
   const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
+  const [aiEvaluationAvailable, setAiEvaluationAvailable] = useState(true);
   
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // Check honest AI availability status without leaking keys
+  useEffect(() => {
+    let isMounted = true;
+    api.get('/health')
+      .then(res => {
+        if (!isMounted) return;
+        if (typeof res.data?.aiEvaluationAvailable === 'boolean') {
+          setAiEvaluationAvailable(res.data.aiEvaluationAvailable);
+        }
+      })
+      .catch(() => {});
+    return () => { isMounted = false; };
+  }, []);
 
   // Fetch past session count to determine whether enough data exists for weak areas
   useEffect(() => {
@@ -1093,6 +1109,31 @@ const InterviewSetup = () => {
             Customize your technical subject, specific focus topic, target role, and interview mode for realistic interview practice.
           </p>
         </div>
+
+        {!aiEvaluationAvailable && (
+          <div
+            role="status"
+            style={{
+              marginBottom: '20px',
+              padding: '13px 16px',
+              borderRadius: '12px',
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              backgroundColor: 'rgba(245, 158, 11, 0.12)',
+              color: 'var(--text-primary)',
+              fontSize: '0.86rem',
+              lineHeight: 1.5,
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px'
+            }}
+          >
+            <AlertCircle size={18} style={{ color: '#f59e0b', flexShrink: 0, marginTop: '2px' }} />
+            <div>
+              <strong>Live AI Evaluation Unconfigured:</strong>{' '}
+              <code>GEMINI_API_KEY</code> is not set on this server. You can browse curated questions, but answer scoring will fail closed with HTTP 503 until live Gemini AI is configured — no fake scores are awarded.
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="auth-alert-error" style={{ marginBottom: '24px' }}>

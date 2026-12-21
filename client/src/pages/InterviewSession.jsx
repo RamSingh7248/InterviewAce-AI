@@ -824,16 +824,13 @@ const InterviewSession = () => {
     }
   }, [showDeviceModal, interview?.currentQuestionIndex, evaluation, loading, speakQuestion, interview]);
 
-  // ---------------------------------------------------------------------------
-  // Auto‑start webcam if permission is already granted when the interview UI is shown.
-  // Runs only once per session thanks to autoCameraStartedRef.
-  // ---------------------------------------------------------------------------
+  // Auto-start webcam ONLY when explicitly opted in via Join Room (never in text-only mode).
   useEffect(() => {
-    if (!showDeviceModal && interview && !loading && cameraReady && !autoCameraStartedRef.current) {
+    if (!showDeviceModal && !showTextFallback && interview && !loading && cameraReady && !autoCameraStartedRef.current) {
       handleToggleCamera();
       autoCameraStartedRef.current = true;
     }
-  }, [showDeviceModal, interview?._id, loading, cameraReady, handleToggleCamera]);
+  }, [showDeviceModal, showTextFallback, interview?._id, loading, cameraReady, handleToggleCamera]);
 
   // Handle Joining Room from Pre-Interview Check Modal
   // Ensure we have microphone ready AND request webcam permission early (no stream started yet)
@@ -870,8 +867,18 @@ const InterviewSession = () => {
     setShowDeviceModal(false);
   };
 
-  // Continue text only
+  // Continue text only — never auto-enable webcam or wipe typed text via mic
   const handleSkipToTextMode = () => {
+    autoCameraStartedRef.current = true;
+    setCameraReady(false);
+    setIsCameraOn(false);
+    setIsMicMuted(true);
+    isMicMutedRef.current = true;
+    safeStopRecognition(true);
+    if (cameraStreamRef.current) {
+      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+      setCameraStream(null);
+    }
     showDeviceModalRef.current = false;
     setShowDeviceModal(false);
     setShowTextFallback(true);
@@ -1077,19 +1084,25 @@ const InterviewSession = () => {
     }
   };
 
-  // End interview and view assessment results
-  const handleEndInterview = () => {
-    if (window.confirm('Are you sure you want to end this interview? Your completed answers will be evaluated and finalized.')) {
-      safeStopRecognition(true);
-      voiceManager.cancel();
-      if (mediaStreamRef.current) {
-        try { mediaStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
-      }
-      if (cameraStreamRef.current) {
-        try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
-      }
-      navigate(`/interview/${id}/results`);
+  // End interview, finalize score/status on backend, and view assessment results
+  const handleEndInterview = async () => {
+    if (!window.confirm('Are you sure you want to end this interview? Your evaluated answers will be saved and finalized.')) {
+      return;
     }
+    safeStopRecognition(true);
+    voiceManager.cancel();
+    if (mediaStreamRef.current) {
+      try { mediaStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+    }
+    if (cameraStreamRef.current) {
+      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+    }
+    try {
+      await api.post(`/interviews/${id}/finish`);
+    } catch (err) {
+      console.warn('Finalize interview notice:', err.response?.data?.message || err.message);
+    }
+    navigate(`/interview/${id}/results`);
   };
 
   // Derived question and interview parameters

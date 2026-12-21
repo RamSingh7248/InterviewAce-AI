@@ -60,6 +60,8 @@ import { CYBERSECURITY_QUESTIONS } from './cybersecurity.js';
 import { BLOCKCHAIN_QUESTIONS } from './blockchain.js';
 import { MOBILE_DEVELOPMENT_QUESTIONS } from './mobile-development.js';
 import { ACCESSIBILITY_PERFORMANCE_QUESTIONS } from './accessibility-performance.js';
+import { BEHAVIORAL_QUESTIONS } from './behavioral.js';
+import { HR_QUESTIONS } from './hr.js';
 
 export const ALL_CATEGORY_QUESTIONS = {
   'Java': JAVA_QUESTIONS,
@@ -117,7 +119,9 @@ export const ALL_CATEGORY_QUESTIONS = {
   'Cybersecurity': CYBERSECURITY_QUESTIONS,
   'Blockchain': BLOCKCHAIN_QUESTIONS,
   'Mobile Development': MOBILE_DEVELOPMENT_QUESTIONS,
-  'Accessibility & Performance': ACCESSIBILITY_PERFORMANCE_QUESTIONS
+  'Accessibility & Performance': ACCESSIBILITY_PERFORMANCE_QUESTIONS,
+  'Behavioral': BEHAVIORAL_QUESTIONS,
+  'HR': HR_QUESTIONS
 };
 
 export const ALL_QUESTIONS = [
@@ -176,7 +180,9 @@ export const ALL_QUESTIONS = [
   ...CYBERSECURITY_QUESTIONS,
   ...BLOCKCHAIN_QUESTIONS,
   ...MOBILE_DEVELOPMENT_QUESTIONS,
-  ...ACCESSIBILITY_PERFORMANCE_QUESTIONS
+  ...ACCESSIBILITY_PERFORMANCE_QUESTIONS,
+  ...BEHAVIORAL_QUESTIONS,
+  ...HR_QUESTIONS
 ];
 
 export default ALL_QUESTIONS;

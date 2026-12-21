@@ -11,7 +11,12 @@ import { INTERVIEW_CATALOG, normalizeCategory } from '../config/interviewCatalog
 import { getSubjectIsolationDirectives, validateQuestionSubject } from '../utils/subjectValidator.js';
 import { localizeQuestionToHindi, localizeEvaluationToHindi } from '../utils/hindiTranslator.js';
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+const GEMINI_MODELS = [
+  process.env.GEMINI_MODEL,
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest'
+].filter(Boolean);
 
 /**
  * Strips markdown code fences, leading text, and unwraps JSON objects
@@ -114,9 +119,9 @@ export const callGemini = async (prompt, systemInstruction = '', timeoutMs = 150
 
         if (!response.ok) {
           const errorBody = await response.text();
-          // If 404 model not found, try next model immediately
-          if (response.status === 404) {
-            lastError = new Error(`Model ${model} returned 404: ${errorBody}`);
+          // If model is missing (404) or temporarily congested (503), move straight to the next fallback model
+          if (response.status === 404 || response.status === 503) {
+            lastError = new Error(`Model ${model} returned ${response.status}: ${errorBody}`);
             break;
           }
           throw new Error(`Gemini API error (${model}, HTTP ${response.status}): ${errorBody}`);
@@ -872,9 +877,9 @@ export const evaluateAnswer = async (args = {}, options = {}) => {
   const defaultFollowUps = Array.isArray(suggestedFollowUps) && suggestedFollowUps.length > 0
     ? suggestedFollowUps.slice(0, 2)
     : [
-        `How would you diagnose and benchmark performance issues related to ${topic || category} under high concurrency?`,
-        `What architectural trade-offs should an engineer consider when implementing ${topic || category} in production?`
-      ];
+      `How would you diagnose and benchmark performance issues related to ${topic || category} under high concurrency?`,
+      `What architectural trade-offs should an engineer consider when implementing ${topic || category} in production?`
+    ];
 
   const defaultPracticalExample = practicalExample ||
     `In high-throughput ${category} production systems, correctly applying ${topic || 'these architectural patterns'} prevents memory leaks, ensures thread safety, and maintains consistent p99 latency SLAs.`;
@@ -1020,8 +1025,8 @@ export const evaluateAnswer = async (args = {}, options = {}) => {
   const levelGuide = levelGuidelines[experienceLevel] || levelGuidelines.mid;
   const modeGuide = modeGuidelines[interviewMode] || modeGuidelines.mixed;
   const compKey = companyStyle?.toLowerCase()?.includes('faang') ? 'faang' :
-                  companyStyle?.toLowerCase()?.includes('startup') ? 'startup' :
-                  companyStyle?.toLowerCase()?.includes('enterprise') ? 'enterprise' : 'general';
+    companyStyle?.toLowerCase()?.includes('startup') ? 'startup' :
+      companyStyle?.toLowerCase()?.includes('enterprise') ? 'enterprise' : 'general';
   const companyGuide = companyGuidelines[compKey] || companyGuidelines.general;
 
   // Cache lookup for duplicate queries
@@ -1157,32 +1162,32 @@ Return ONLY valid JSON matching this schema:
           technicalCorrectness: {
             score: clampScore(rawDims.technicalCorrectness?.score ?? evalResult.scores?.technicalAccuracy, 6),
             maxScore: 10,
-          feedback: rawDims.technicalCorrectness.feedback
+            feedback: rawDims.technicalCorrectness.feedback
           },
           relevance: {
             score: clampScore(rawDims.relevance?.score ?? evalResult.scores?.communication, 7),
             maxScore: 10,
-          feedback: rawDims.relevance.feedback
+            feedback: rawDims.relevance.feedback
           },
           conceptualUnderstanding: {
             score: clampScore(rawDims.conceptualUnderstanding?.score ?? evalResult.scores?.depth, 6),
             maxScore: 10,
-          feedback: rawDims.conceptualUnderstanding.feedback
+            feedback: rawDims.conceptualUnderstanding.feedback
           },
           completeness: {
             score: clampScore(rawDims.completeness?.score ?? evalResult.scores?.completeness, 5),
             maxScore: 10,
-          feedback: rawDims.completeness.feedback
+            feedback: rawDims.completeness.feedback
           },
           explanationClarity: {
             score: clampScore(rawDims.explanationClarity?.score ?? evalResult.scores?.clarity, 7),
             maxScore: 10,
-          feedback: rawDims.explanationClarity.feedback
+            feedback: rawDims.explanationClarity.feedback
           },
           practicalApplication: {
             score: clampScore(rawDims.practicalApplication?.score ?? evalResult.scores?.depth, 6),
             maxScore: 10,
-          feedback: rawDims.practicalApplication.feedback
+            feedback: rawDims.practicalApplication.feedback
           }
         };
 

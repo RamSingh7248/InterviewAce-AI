@@ -61,8 +61,9 @@ export const SessionHistory = () => {
     const loadCategories = async () => {
       try {
         const res = await api.get('/questions/categories');
-        if (res.data?.categories) {
-          setCategories(res.data.categories);
+        const list = res.data?.data?.categories || res.data?.categories;
+        if (Array.isArray(list)) {
+          setCategories(list);
         }
       } catch (e) {
         console.warn('Failed to load categories:', e.message);
@@ -159,6 +160,9 @@ export const SessionHistory = () => {
             <div style={{ position: 'relative', width: '100%' }}>
               <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
               <input
+                id="history-search"
+                name="historySearch"
+                aria-label="Search interview sessions"
                 type="text"
                 placeholder="Search category, topic, or target role..."
                 value={search}
@@ -183,6 +187,9 @@ export const SessionHistory = () => {
           {/* Filters */}
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <select
+              id="history-category"
+              name="historyCategory"
+              aria-label="Filter sessions by category"
               value={selectedCategory}
               onChange={(e) => { setSelectedCategory(e.target.value); setPage(1); }}
               style={{
@@ -203,6 +210,9 @@ export const SessionHistory = () => {
             </select>
 
             <select
+              id="history-status"
+              name="historyStatus"
+              aria-label="Filter sessions by status"
               value={selectedStatus}
               onChange={(e) => { setSelectedStatus(e.target.value); setPage(1); }}
               style={{

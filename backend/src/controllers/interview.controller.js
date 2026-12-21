@@ -1790,5 +1790,96 @@ export const discardInterview = async (req, res, next) => {
   }
 };
 
+/**
+ * Finalize an in-progress interview when candidate clicks End Call
+ * POST /api/interviews/:id/finish
+ */
+export const finishInterview = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ status: 'error', message: 'Invalid interview session ID.' });
+    }
+
+    const interview = await Interview.findOne({ _id: id, userId: req.user._id });
+    if (!interview) {
+      return res.status(404).json({ status: 'error', message: 'Interview session not found or unauthorized.' });
+    }
+
+    if (interview.status === 'completed') {
+      return res.status(200).json({ status: 'success', interview });
+    }
+
+    const evaluatedQuestions = (interview.questions || []).filter(
+      (q) => q.evaluation && typeof q.evaluation.score === 'number'
+    );
+
+    interview.status = 'completed';
+    interview.sessionState = 'completed';
+    interview.completedAt = new Date();
+
+    if (evaluatedQuestions.length > 0) {
+      const totalScore100 = evaluatedQuestions.reduce((acc, q) => {
+        const s100 = q.evaluation.score100 !== undefined
+          ? q.evaluation.score100
+          : Math.round(q.evaluation.score * 10);
+        return acc + s100;
+      }, 0);
+      interview.finalScore = Math.round(totalScore100 / evaluatedQuestions.length);
+
+      const avgDim = (key) => {
+        const vals = evaluatedQuestions
+          .map((item) => item.evaluation?.scores?.[key])
+          .filter((v) => typeof v === 'number');
+        if (vals.length === 0) return 0;
+        return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+      };
+
+      interview.dimensionScores = {
+        technicalAccuracy: avgDim('technicalAccuracy'),
+        completeness: avgDim('completeness'),
+        depth: avgDim('depth'),
+        clarity: avgDim('clarity'),
+        communication: avgDim('communication')
+      };
+
+      const allStrengths = [];
+      const allWeaknesses = [];
+      evaluatedQuestions.forEach((item) => {
+        if (Array.isArray(item.evaluation?.strengths)) allStrengths.push(...item.evaluation.strengths);
+        if (Array.isArray(item.evaluation?.improvements)) allWeaknesses.push(...item.evaluation.improvements);
+        if (Array.isArray(item.evaluation?.keyPointsMissed)) allWeaknesses.push(...item.evaluation.keyPointsMissed);
+      });
+      interview.topStrengths = Array.from(new Set(allStrengths)).slice(0, 5);
+      interview.topWeaknesses = Array.from(new Set(allWeaknesses)).slice(0, 5);
+    } else {
+      interview.finalScore = 0;
+    }
+
+    const roleStr = interview.targetRole ? ` for ${interview.targetRole}` : '';
+    const levelStr = interview.experienceLevel ? ` (${interview.experienceLevel.toUpperCase()})` : '';
+    interview.feedbackSummary = `Completed ${interview.category} (${interview.difficulty})${roleStr}${levelStr} mock interview (${evaluatedQuestions.length}/${interview.totalQuestions} evaluated) with an average score of ${interview.finalScore}%.`;
+
+    await interview.save();
+
+    updateUserSkillProfile(interview.userId, interview.targetRole).catch((err) => {
+      console.warn('[Interview Controller] SkillProfile update notice:', err.message);
+    });
+
+    autoCompleteMatchingTask(interview.userId, {
+      category: interview.category,
+      topic: interview.topic,
+      finalScore: interview.finalScore
+    }).catch((err) => {
+      console.warn('[Interview Controller] PrepPlan auto-complete notice:', err.message);
+    });
+
+    return res.status(200).json({ status: 'success', interview });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
 
 

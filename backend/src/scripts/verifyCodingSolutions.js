@@ -1,7 +1,41 @@
 import { allCodingProblems } from '../data/codingProblems/index.js';
 
-function executeJavaScriptSolution(solutionCode, input) {
-  // Wrap solve function and call it with input
+function parseDriverArgs(raw, driver) {
+  const params = driver.params || [];
+  if (params.length === 1 && params[0].type === 'string') {
+    return [String(raw).replace(/\r?\n$/, '')];
+  }
+  const lines = String(raw).replace(/\r\n/g, '\n').split('\n');
+  return params.map((p, idx) => {
+    const line = idx < lines.length ? lines[idx] : '';
+    if (p.type === 'int[]') return line.trim() ? line.trim().split(/\s+/).map(Number) : [];
+    if (p.type === 'string[]') return line.trim() ? line.trim().split(/\s+/) : [];
+    if (p.type === 'int' || p.type === 'long' || p.type === 'double') return Number(line.trim());
+    if (p.type === 'boolean') return line.trim().toLowerCase() === 'true';
+    return line;
+  });
+}
+
+function formatDriverOutput(out, driver) {
+  if (out === undefined || out === null) return '';
+  if (Array.isArray(out)) return out.join(driver.outputDelimiter ?? ' ');
+  if (typeof out === 'boolean') return out ? 'true' : 'false';
+  return String(out);
+}
+
+function executeJavaScriptSolution(solutionCode, input, driver = null) {
+  if (driver && driver.methodName) {
+    const args = parseDriverArgs(input, driver);
+    const runner = new Function(
+      'args',
+      `
+      ${solutionCode}
+      return ${driver.methodName}(...args);
+      `
+    );
+    return formatDriverOutput(runner(args), driver).trim();
+  }
+  // Backward-compatible legacy solve(input) runner
   const runner = new Function(
     'input',
     `
@@ -41,7 +75,7 @@ async function verifyAllSolutions() {
     for (const test of allTests) {
       totalTests++;
       try {
-        const actual = executeJavaScriptSolution(jsSol, test.input);
+        const actual = executeJavaScriptSolution(jsSol, test.input, prob.driver);
         const expected = String(test.expectedOutput).trim();
 
         if (actual !== expected) {

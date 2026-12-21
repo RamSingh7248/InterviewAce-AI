@@ -241,7 +241,7 @@ export default function DsaPractice() {
                 <span className={`dsa-runner-pill ${summary.runnerAvailable ? 'is-online' : 'is-offline'}`}>
                   {summary.runnerAvailable ? (
                     <>
-                      <ShieldCheck size={14} /> Isolated Code Runner Ready
+                      <ShieldCheck size={14} /> {summary.runnerLabel || 'Isolated Code Runner'} Ready
                     </>
                   ) : (
                     <>

@@ -3,8 +3,12 @@ import DsaProgress from '../models/DsaProgress.js';
 import DsaSubmission from '../models/DsaSubmission.js';
 import { allCodingProblems, seedCodingProblems } from '../data/codingProblems/index.js';
 import { DSA_TOPICS, DSA_COMPANIES, DSA_PATTERNS } from '../data/codingProblems/dsaMetadata.js';
-import { executeCode, isCodeExecutionConfigured } from '../services/codeExecution.service.js';
-import { wrapDsaEntryPoint } from '../services/codeRunner.service.js';
+import { executeCode, isCodeExecutionConfigured, getCodeRunnerInfo } from '../services/codeExecution.service.js';
+import {
+  wrapDsaEntryPoint,
+  buildBatchDsaHarness,
+  parseBatchDsaOutput
+} from '../services/codeRunner.service.js';
 
 const VALID_LANGUAGES = new Set(['javascript', 'python', 'java', 'cpp']);
 const VALID_STATUSES = new Set(['unsolved', 'attempted', 'solved']);
@@ -19,10 +23,16 @@ async function ensureDsaProblemsSeeded() {
   seedPromise = (async () => {
     const count = await CodingProblem.countDocuments();
     const enrichedCheck = count >= allCodingProblems.length
-      ? await CodingProblem.exists({ primaryTopic: { $exists: true, $ne: '' }, companies: { $exists: true, $not: { $size: 0 } } })
+      ? await CodingProblem.exists({
+          primaryTopic: { $exists: true, $ne: '' },
+          companies: { $exists: true, $not: { $size: 0 } }
+        })
+      : null;
+    const driverCheck = enrichedCheck
+      ? await CodingProblem.exists({ slug: 'array-leader-elements', 'driver.methodName': 'leaders' })
       : null;
 
-    if (!enrichedCheck) {
+    if (!enrichedCheck || !driverCheck) {
       await seedCodingProblems();
     }
   })();
@@ -71,6 +81,8 @@ async function computeCompletionSummary(userId) {
   const totalProblems = problems.length;
   const completionPercentage = totalProblems > 0 ? Math.round((solvedCount / totalProblems) * 100) : 0;
 
+  const runnerInfo = getCodeRunnerInfo();
+
   return {
     problems,
     progressMap,
@@ -81,7 +93,9 @@ async function computeCompletionSummary(userId) {
       bookmarkedCount,
       completionPercentage,
       difficultyBreakdown,
-      runnerAvailable: isCodeExecutionConfigured()
+      runnerAvailable: runnerInfo.available,
+      runnerProvider: runnerInfo.provider,
+      runnerLabel: runnerInfo.label
     }
   };
 }
@@ -355,7 +369,9 @@ export const getDsaProblemBySlug = async (req, res, next) => {
           nextSlug: nextProblem?.slug || null,
           nextTitle: nextProblem?.title || null
         },
-        runnerAvailable: isCodeExecutionConfigured()
+        runnerAvailable: getCodeRunnerInfo().available,
+        runnerProvider: getCodeRunnerInfo().provider,
+        runnerLabel: getCodeRunnerInfo().label
       }
     });
   } catch (error) {
@@ -479,6 +495,26 @@ export const getDsaProblemSubmissions = async (req, res, next) => {
 
 const normalizeOutput = (val) => String(val ?? '').replace(/\r\n/g, '\n').trim();
 
+const PROVIDER_ERROR_STATUSES = new Set(['rate_limited', 'auth_error', 'timeout', 'error']);
+
+function mapProviderErrorResponse(res, exec) {
+  const statusCode = exec.httpStatus || (exec.status === 'rate_limited' ? 429 : exec.status === 'timeout' ? 504 : 502);
+  const code =
+    exec.status === 'rate_limited'
+      ? 'CODE_RUNNER_RATE_LIMITED'
+      : exec.status === 'timeout'
+      ? 'CODE_RUNNER_TIMEOUT'
+      : exec.status === 'auth_error'
+      ? 'CODE_RUNNER_AUTH_ERROR'
+      : 'CODE_RUNNER_FAILED';
+  return res.status(statusCode).json({
+    status: 'error',
+    code,
+    provider: exec.provider,
+    message: exec.stderr || 'The isolated remote code runner could not complete this request.'
+  });
+}
+
 /**
  * POST /api/dsa/problems/:slug/run
  * Run candidate code against sample test cases or custom stdin using isolated remote sandbox
@@ -489,7 +525,7 @@ export const runDsaCode = async (req, res, next) => {
       return res.status(503).json({
         status: 'error',
         code: 'CODE_RUNNER_UNAVAILABLE',
-        message: 'Code execution is unavailable until an isolated remote runner (Judge0 or Piston) is configured.'
+        message: 'Code execution is unavailable until an isolated remote runner (Judge0, Piston, Codapi, or Wandbox) is configured.'
       });
     }
 
@@ -509,7 +545,7 @@ export const runDsaCode = async (req, res, next) => {
       return res.status(404).json({ status: 'error', message: 'DSA problem not found.' });
     }
 
-    const wrappedCode = wrapDsaEntryPoint(code.trim(), language);
+    const wrappedCode = wrapDsaEntryPoint(code.trim(), language, problem.driver);
 
     if (typeof customInput === 'string' && customInput.length > 0) {
       const exec = await executeCode({
@@ -525,6 +561,9 @@ export const runDsaCode = async (req, res, next) => {
           message: exec.stderr || 'Remote runner is unavailable.'
         });
       }
+      if (PROVIDER_ERROR_STATUSES.has(exec.status)) {
+        return mapProviderErrorResponse(res, exec);
+      }
       return res.status(200).json({
         status: 'success',
         data: {
@@ -536,12 +575,13 @@ export const runDsaCode = async (req, res, next) => {
 
     const samples = problem.sampleTestCases || [];
     const results = [];
-    for (const tc of samples) {
+    const batch = buildBatchDsaHarness(code.trim(), language, samples.map((tc) => tc.input || ''), problem.driver);
+    if (batch) {
       const exec = await executeCode({
-        code: wrappedCode,
+        code: batch.code,
         language,
-        stdin: tc.input || '',
-        timeout: 5000
+        stdin: batch.stdin,
+        timeout: 8000
       });
       if (exec.provider === 'none' || exec.status === 'no_provider') {
         return res.status(503).json({
@@ -550,18 +590,70 @@ export const runDsaCode = async (req, res, next) => {
           message: exec.stderr || 'Remote runner is unavailable.'
         });
       }
-      const actual = normalizeOutput(exec.stdout);
-      const expected = normalizeOutput(tc.expectedOutput);
-      const passed = exec.status === 'success' && actual === expected;
-      results.push({
-        input: tc.input,
-        expected,
-        actual,
-        passed,
-        execStatus: exec.status,
-        stderr: exec.stderr || '',
-        durationMs: exec.durationMs || 0
-      });
+      if (PROVIDER_ERROR_STATUSES.has(exec.status)) {
+        return mapProviderErrorResponse(res, exec);
+      }
+      const parsed = exec.status === 'success' ? parseBatchDsaOutput(exec.stdout) : null;
+      if (parsed && parsed.length === samples.length) {
+        for (const [idx, tc] of samples.entries()) {
+          const item = parsed[idx];
+          const actual = normalizeOutput(item.output);
+          const expected = normalizeOutput(tc.expectedOutput);
+          const passed = Boolean(item.ok) && actual === expected;
+          results.push({
+            input: tc.input,
+            expected,
+            actual,
+            passed,
+            execStatus: item.ok ? 'success' : 'runtime_error',
+            stderr: item.err || '',
+            durationMs: exec.durationMs || 0
+          });
+        }
+      } else {
+        for (const tc of samples) {
+          results.push({
+            input: tc.input,
+            expected: normalizeOutput(tc.expectedOutput),
+            actual: '',
+            passed: false,
+            execStatus: exec.status === 'success' ? 'runtime_error' : exec.status,
+            stderr: exec.stderr || 'Execution ended before returning test outputs.',
+            durationMs: exec.durationMs || 0
+          });
+        }
+      }
+    } else {
+      for (const tc of samples) {
+        const exec = await executeCode({
+          code: wrappedCode,
+          language,
+          stdin: tc.input || '',
+          timeout: 5000
+        });
+        if (exec.provider === 'none' || exec.status === 'no_provider') {
+          return res.status(503).json({
+            status: 'error',
+            code: 'CODE_RUNNER_UNAVAILABLE',
+            message: exec.stderr || 'Remote runner is unavailable.'
+          });
+        }
+        if (PROVIDER_ERROR_STATUSES.has(exec.status)) {
+          return mapProviderErrorResponse(res, exec);
+        }
+        const actual = normalizeOutput(exec.stdout);
+        const expected = normalizeOutput(tc.expectedOutput);
+        const passed = exec.status === 'success' && actual === expected;
+        results.push({
+          input: tc.input,
+          expected,
+          actual,
+          passed,
+          execStatus: exec.status,
+          stderr: exec.stderr || '',
+          durationMs: exec.durationMs || 0
+        });
+      }
     }
 
     return res.status(200).json({
@@ -588,7 +680,7 @@ export const submitDsaSolution = async (req, res, next) => {
       return res.status(503).json({
         status: 'error',
         code: 'CODE_RUNNER_UNAVAILABLE',
-        message: 'Code submission is unavailable until an isolated remote runner (Judge0 or Piston) is configured.'
+        message: 'Code submission is unavailable until an isolated remote runner (Judge0, Piston, Codapi, or Wandbox) is configured.'
       });
     }
 
@@ -618,53 +710,118 @@ export const submitDsaSolution = async (req, res, next) => {
       });
     }
 
-    const wrappedCode = wrapDsaEntryPoint(code.trim(), language);
+    const wrappedCode = wrapDsaEntryPoint(code.trim(), language, problem.driver);
     let testsPassed = 0;
     let totalRuntimeMs = 0;
-    let providerUsed = 'judge0';
+    let providerUsed = getCodeRunnerInfo().provider || 'none';
     let failureCategory = null;
     const sampleResults = [];
 
-    for (const [idx, tc] of allTests.entries()) {
+    const batch = buildBatchDsaHarness(code.trim(), language, allTests.map((tc) => tc.input || ''), problem.driver);
+    if (batch) {
       const exec = await executeCode({
-        code: wrappedCode,
+        code: batch.code,
         language,
-        stdin: tc.input || '',
-        timeout: 5000
+        stdin: batch.stdin,
+        timeout: 8000
       });
 
-      if (exec.provider === 'none' || exec.status === 'no_provider' || exec.status === 'error') {
-        return res.status(502).json({
+      if (exec.provider === 'none' || exec.status === 'no_provider') {
+        return res.status(503).json({
           status: 'error',
-          code: 'CODE_RUNNER_FAILED',
-          message: exec.stderr || 'The isolated code runner failed to execute this submission.'
+          code: 'CODE_RUNNER_UNAVAILABLE',
+          message: exec.stderr || 'Remote runner is unavailable.'
         });
+      }
+      if (PROVIDER_ERROR_STATUSES.has(exec.status)) {
+        return mapProviderErrorResponse(res, exec);
       }
 
       providerUsed = exec.provider;
-      totalRuntimeMs += exec.durationMs || 0;
+      totalRuntimeMs = exec.durationMs || 0;
+      const parsed = exec.status === 'success' ? parseBatchDsaOutput(exec.stdout) : null;
 
-      const actual = normalizeOutput(exec.stdout);
-      const expected = normalizeOutput(tc.expectedOutput);
-      const passed = exec.status === 'success' && actual === expected;
-
-      if (passed) {
-        testsPassed += 1;
-      } else if (!failureCategory) {
+      if (parsed && parsed.length === allTests.length) {
+        for (const [idx, tc] of allTests.entries()) {
+          const item = parsed[idx];
+          const actual = normalizeOutput(item.output);
+          const expected = normalizeOutput(tc.expectedOutput);
+          const passed = Boolean(item.ok) && actual === expected;
+          if (passed) {
+            testsPassed += 1;
+          } else if (!failureCategory) {
+            failureCategory = item.ok ? 'Wrong Answer' : 'Runtime Error';
+          }
+          if (idx < samples.length) {
+            sampleResults.push({
+              input: tc.input,
+              expected,
+              actual,
+              passed,
+              stderr: item.err || ''
+            });
+          }
+        }
+      } else {
         if (exec.status === 'compile_error') failureCategory = 'Compilation Error';
         else if (exec.status === 'time_limit_exceeded') failureCategory = 'Time Limit Exceeded';
-        else if (exec.status === 'runtime_error') failureCategory = 'Runtime Error';
-        else failureCategory = 'Wrong Answer';
+        else failureCategory = 'Runtime Error';
+        for (const [idx, tc] of samples.entries()) {
+          sampleResults.push({
+            input: tc.input,
+            expected: normalizeOutput(tc.expectedOutput),
+            actual: '',
+            passed: false,
+            stderr: idx === 0 ? exec.stderr || 'Execution ended before returning test outputs.' : ''
+          });
+        }
       }
-
-      if (idx < samples.length) {
-        sampleResults.push({
-          input: tc.input,
-          expected,
-          actual,
-          passed,
-          stderr: exec.stderr || ''
+    } else {
+      for (const [idx, tc] of allTests.entries()) {
+        const exec = await executeCode({
+          code: wrappedCode,
+          language,
+          stdin: tc.input || '',
+          timeout: 5000
         });
+
+        if (exec.provider === 'none' || exec.status === 'no_provider') {
+          return res.status(503).json({
+            status: 'error',
+            code: 'CODE_RUNNER_UNAVAILABLE',
+            message: exec.stderr || 'Remote runner is unavailable.'
+          });
+        }
+
+        if (PROVIDER_ERROR_STATUSES.has(exec.status)) {
+          return mapProviderErrorResponse(res, exec);
+        }
+
+        providerUsed = exec.provider;
+        totalRuntimeMs += exec.durationMs || 0;
+
+        const actual = normalizeOutput(exec.stdout);
+        const expected = normalizeOutput(tc.expectedOutput);
+        const passed = exec.status === 'success' && actual === expected;
+
+        if (passed) {
+          testsPassed += 1;
+        } else if (!failureCategory) {
+          if (exec.status === 'compile_error') failureCategory = 'Compilation Error';
+          else if (exec.status === 'time_limit_exceeded') failureCategory = 'Time Limit Exceeded';
+          else if (exec.status === 'runtime_error') failureCategory = 'Runtime Error';
+          else failureCategory = 'Wrong Answer';
+        }
+
+        if (idx < samples.length) {
+          sampleResults.push({
+            input: tc.input,
+            expected,
+            actual,
+            passed,
+            stderr: exec.stderr || ''
+          });
+        }
       }
     }
 

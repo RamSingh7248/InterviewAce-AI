@@ -11,6 +11,39 @@ const exampleSchema = new mongoose.Schema({
   explanation: { type: String, default: '' }
 }, { _id: false });
 
+const driverParamSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  type: {
+    type: String,
+    enum: ['int[]', 'int', 'long', 'double', 'boolean', 'string', 'string[]'],
+    required: true
+  }
+}, { _id: false });
+
+const driverSchema = new mongoose.Schema({
+  methodName: { type: String, required: true, trim: true },
+  params: { type: [driverParamSchema], default: [] },
+  returnType: {
+    type: String,
+    enum: [
+      'List<Integer>',
+      'ArrayList<Integer>',
+      'int[]',
+      'int',
+      'long',
+      'double',
+      'boolean',
+      'string',
+      'String',
+      'String[]',
+      'List<String>'
+    ],
+    required: true
+  },
+  isStatic: { type: Boolean, default: false },
+  outputDelimiter: { type: String, default: ' ' }
+}, { _id: false });
+
 const codingProblemSchema = new mongoose.Schema({
   title: { 
     type: String, 
@@ -69,6 +102,10 @@ const codingProblemSchema = new mongoose.Schema({
     python: { type: String, default: '' },
     java: { type: String, default: '' },
     cpp: { type: String, default: '' }
+  },
+  driver: {
+    type: driverSchema,
+    default: undefined
   },
   sampleTestCases: [testCaseSchema],
   hiddenTestCases: [testCaseSchema],

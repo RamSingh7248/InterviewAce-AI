@@ -48,6 +48,7 @@ export default function DsaProblemDetail() {
   const [submissions, setSubmissions] = useState([]);
   const [navigation, setNavigation] = useState({ prevSlug: null, nextSlug: null });
   const [runnerAvailable, setRunnerAvailable] = useState(false);
+  const [runnerLabel, setRunnerLabel] = useState('');
 
   // Left pane tabs: 'description' | 'notes' | 'submissions'
   const [leftTab, setLeftTab] = useState('description');
@@ -93,6 +94,7 @@ export default function DsaProblemDetail() {
         setSubmissions(data.submissions || []);
         setNavigation(data.navigation || {});
         setRunnerAvailable(Boolean(data.runnerAvailable));
+        setRunnerLabel(data.runnerLabel || '');
         setLanguage(initialLang);
         setDraftsByLang(drafts);
         setNotes(prog?.notes || '');
@@ -220,14 +222,16 @@ export default function DsaProblemDetail() {
         language,
         ...(useCustomStdin ? { customInput: customStdin } : {})
       };
-      const res = await api.post(`/dsa/problems/${problem.slug}/run`, payload);
+      const res = await api.post(`/dsa/problems/${problem.slug}/run`, payload, { timeout: 65000 });
       if (res.data?.status === 'success') {
         setRunOutput({ kind: 'run', ...res.data.data });
       }
     } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        'Code execution is unavailable until an isolated remote runner is configured.';
+      const isTimeout = err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '');
+      const msg = isTimeout
+        ? 'The remote execution service timed out. Please try again in a moment. Draft saving, notes, bookmarks, and self-verified Solved tracking still work normally.'
+        : err.response?.data?.message ||
+          'Code execution is temporarily unavailable. Draft saving, notes, bookmarks, and self-verified Solved tracking still work normally.';
       setExecError(msg);
       showToast(msg, 'error');
     } finally {
@@ -243,10 +247,14 @@ export default function DsaProblemDetail() {
     setSubmitting(true);
 
     try {
-      const res = await api.post(`/dsa/problems/${problem.slug}/submit`, {
-        code,
-        language
-      });
+      const res = await api.post(
+        `/dsa/problems/${problem.slug}/submit`,
+        {
+          code,
+          language
+        },
+        { timeout: 90000 }
+      );
       if (res.data?.status === 'success') {
         const data = res.data.data;
         setRunOutput({ kind: 'submit', submission: data.submission });
@@ -260,9 +268,11 @@ export default function DsaProblemDetail() {
         );
       }
     } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        'Solution submission requires an isolated remote runner (Judge0 or Piston).';
+      const isTimeout = err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '');
+      const msg = isTimeout
+        ? 'Submission grading timed out waiting for the remote execution service. Please retry shortly. Draft saving, notes, bookmarks, and self-verified Solved tracking still work normally.'
+        : err.response?.data?.message ||
+          'Solution submission is temporarily unavailable. Draft saving, notes, bookmarks, and self-verified Solved tracking still work normally.';
       setExecError(msg);
       showToast(msg, 'error');
     } finally {
@@ -406,6 +416,15 @@ export default function DsaProblemDetail() {
                 {leftTab === 'description' && (
                   <>
                     <div className="dsa-tag-row">
+                      {problem.driver?.methodName && (
+                        <span className="dsa-mini-tag" style={{ fontFamily: 'ui-monospace, monospace' }}>
+                          {problem.driver.returnType} {problem.driver.methodName}(
+                          {(problem.driver.params || [])
+                            .map((p) => `${p.type} ${p.name}`)
+                            .join(', ')}
+                          )
+                        </span>
+                      )}
                       {(problem.patterns || []).map((pat) => (
                         <span key={pat} className="dsa-mini-tag">
                           Pattern: {pat}
@@ -514,7 +533,7 @@ export default function DsaProblemDetail() {
                         <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                           {runnerAvailable
                             ? 'Submit a solution from the editor to record your verdict, test pass count, and runtime history.'
-                            : 'Automated submissions require an isolated remote runner (Judge0 or Piston). You can still save code drafts, write personal notes, and track solved status.'}
+                            : 'Automated submissions require an isolated remote runner (Judge0, Piston, Codapi, or Wandbox). You can still save code drafts, write personal notes, and track solved status.'}
                         </p>
                       </div>
                     ) : (
@@ -596,7 +615,7 @@ export default function DsaProblemDetail() {
                 <div className="dsa-runner-notice" role="status">
                   <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: '1px', color: '#f59e0b' }} />
                   <div>
-                    <strong>Remote Code Execution Unconfigured:</strong> Live grading requires configuring an isolated remote runner (<code>JUDGE0_API_URL</code> or <code>PISTON_API_URL</code>). Draft saving, personal notes, bookmarks, and self-verified Solved tracking work normally.
+                    <strong>Remote Code Execution Unconfigured:</strong> Live grading requires configuring an isolated remote runner (<code>JUDGE0_API_URL</code>, <code>PISTON_API_URL</code>, <code>CODAPI_API_URL</code>, or <code>WANDBOX_API_URL</code>). Draft saving, personal notes, bookmarks, and self-verified Solved tracking work normally.
                   </div>
                 </div>
               )}
@@ -622,6 +641,7 @@ export default function DsaProblemDetail() {
               <div className="dsa-action-bar">
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={14} /> {problem.totalTestCount || (problem.sampleTestCases?.length || 0)} configured test cases
+                  {runnerAvailable && runnerLabel ? ` • ${runnerLabel}` : ''}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -684,7 +704,13 @@ export default function DsaProblemDetail() {
                   useCustomStdin ? (
                     <div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                        Custom Stdin passed to <code>solve(input)</code>:
+                        Custom Stdin passed to{' '}
+                        <code>
+                          {problem.driver?.methodName
+                            ? `${problem.driver.methodName}(${(problem.driver.params || []).map((p) => p.name).join(', ')})`
+                            : 'solve(input)'}
+                        </code>
+                        :
                       </div>
                       <textarea
                         className="dsa-stdin-box"

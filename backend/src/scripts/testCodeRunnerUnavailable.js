@@ -7,6 +7,11 @@ delete process.env.JUDGE0_API_URL;
 delete process.env.JUDGE0_URL;
 delete process.env.JUDGE0_API_KEY;
 delete process.env.JUDGE0_KEY;
+delete process.env.PISTON_API_URL;
+delete process.env.PISTON_API_KEY;
+delete process.env.CODAPI_API_URL;
+delete process.env.CODAPI_API_KEY;
+delete process.env.WANDBOX_API_URL;
 
 const runner = getCodeRunner();
 assert.equal(runner.isConfigured(), false, 'Mock mode must not be treated as a real runner.');

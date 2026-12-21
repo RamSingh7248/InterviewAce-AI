@@ -165,6 +165,7 @@ export function enrichCodingProblem(problem) {
     primaryTopic,
     companies,
     patterns,
-    starterCode
+    starterCode,
+    ...(problem.driver ? { driver: problem.driver } : {})
   };
 }

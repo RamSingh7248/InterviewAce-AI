@@ -52,8 +52,16 @@ export const twoPointersProblems = [
     ],
     constraints: ["1 <= s.length <= 2 * 10^5"],
     hints: ["Use two pointers moving inward, skipping non-alphanumeric characters."],
+    driver: {
+      methodName: "isPalindrome",
+      params: [{ name: "s", type: "string" }],
+      returnType: "boolean"
+    },
     starterCode: {
-      javascript: `function solve(input) {\n  return 'false';\n}`
+      javascript: `/**\n * @param {string} s\n * @return {boolean}\n */\nfunction isPalindrome(s) {\n  // Write your code here\n  return false;\n}`,
+      python: `class Solution:\n    def isPalindrome(self, s: str) -> bool:\n        # Write your code here\n        return False`,
+      java: `class Solution {\n    public boolean isPalindrome(String s) {\n        // Write your code here\n        return false;\n    }\n}`,
+      cpp: `#include <string>\nusing namespace std;\n\nclass Solution {\npublic:\n    bool isPalindrome(string s) {\n        // Write your code here\n        return false;\n    }\n};`
     },
     sampleTestCases: [
       { input: "A man, a plan, a canal: Panama", expectedOutput: "true" },
@@ -65,15 +73,15 @@ export const twoPointersProblems = [
       { input: "ab_a", expectedOutput: "true" }
     ],
     referenceSolution: {
-      javascript: `function solve(input) {
-  const clean = input.toLowerCase().replace(/[^a-z0-9]/g, '');
+      javascript: `function isPalindrome(s) {
+  const clean = s.toLowerCase().replace(/[^a-z0-9]/g, '');
   let l = 0, r = clean.length - 1;
   while (l < r) {
-    if (clean[l] !== clean[r]) return 'false';
+    if (clean[l] !== clean[r]) return false;
     l++;
     r--;
   }
-  return 'true';
+  return true;
 }`
     }
   },

@@ -1540,11 +1540,15 @@ export const submitCodeSolution = async (req, res, next) => {
         });
       }
 
-      if (execution?.provider !== 'judge0' || ['error', 'no_provider'].includes(execution?.status)) {
-        return res.status(502).json({
+      if (
+        !['judge0', 'piston', 'codapi', 'wandbox'].includes(execution?.provider) ||
+        ['error', 'no_provider', 'rate_limited', 'auth_error', 'timeout'].includes(execution?.status)
+      ) {
+        const httpStatus = execution?.httpStatus || (execution?.status === 'rate_limited' ? 429 : execution?.status === 'timeout' ? 504 : 502);
+        return res.status(httpStatus).json({
           status: 'error',
-          code: 'CODE_RUNNER_FAILED',
-          message: 'The isolated code runner could not complete this submission. Your answer was not scored.'
+          code: execution?.status === 'rate_limited' ? 'CODE_RUNNER_RATE_LIMITED' : execution?.status === 'timeout' ? 'CODE_RUNNER_TIMEOUT' : 'CODE_RUNNER_FAILED',
+          message: execution?.stderr || 'The isolated code runner could not complete this submission. Your answer was not scored.'
         });
       }
 

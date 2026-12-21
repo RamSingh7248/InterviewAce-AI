@@ -16,7 +16,7 @@ import prepPlanRoutes from './routes/prepPlan.routes.js';
 import prepHubRoutes from './routes/prepHub.routes.js';
 import dsaRoutes from './routes/dsa.routes.js';
 import sqlRoutes from './routes/sql.routes.js';
-import { isCodeExecutionConfigured } from './services/codeExecution.service.js';
+import { isCodeExecutionConfigured, getCodeRunnerInfo } from './services/codeExecution.service.js';
 
 dotenv.config();
 
@@ -94,6 +94,8 @@ app.get('/api/health', (req, res) => {
     database: dbStatus,
     frontend: frontendReady ? 'ready' : 'missing',
     codeExecutionAvailable: isCodeExecutionConfigured(),
+    codeExecutionProvider: getCodeRunnerInfo().provider,
+    codeExecutionLabel: getCodeRunnerInfo().label,
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString()
   });

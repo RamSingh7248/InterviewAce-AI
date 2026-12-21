@@ -12,11 +12,19 @@ export const arraysAndHashingProblems = [
     ],
     constraints: ["2 <= numbers.length <= 10^5", "-10^9 <= numbers[i] <= 10^9"],
     hints: ["Use a hash set to store elements as you iterate.", "For each number x, check if (target - x) has already been visited."],
+    driver: {
+      methodName: "hasPairSum",
+      params: [
+        { name: "nums", type: "int[]" },
+        { name: "target", type: "int" }
+      ],
+      returnType: "boolean"
+    },
     starterCode: {
-      javascript: `function solve(input) {\n  const [line1, line2] = input.trim().split('\\n');\n  const nums = line1.split(' ').map(Number);\n  const target = Number(line2);\n  // Return 'true' or 'false'\n  return 'false';\n}`,
-      python: `def solve(input_str):\n    lines = input_str.strip().split('\\n')\n    nums = list(map(int, lines[0].split()))\n    target = int(lines[1])\n    # Write logic\n    return 'false'`,
-      java: `public class Solution {\n    public static String solve(String input) {\n        // Parse input and return 'true' or 'false'\n        return "false";\n    }\n}`,
-      cpp: `#include <string>\nstd::string solve(std::string input) {\n    return "false";\n}`
+      javascript: `/**\n * @param {number[]} nums\n * @param {number} target\n * @return {boolean}\n */\nfunction hasPairSum(nums, target) {\n  // Write your code here\n  return false;\n}`,
+      python: `from typing import List\n\nclass Solution:\n    def hasPairSum(self, nums: List[int], target: int) -> bool:\n        # Write your code here\n        return False`,
+      java: `import java.util.*;\n\nclass Solution {\n    public boolean hasPairSum(int[] nums, int target) {\n        // Write your code here\n        return false;\n    }\n}`,
+      cpp: `#include <vector>\nusing namespace std;\n\nclass Solution {\npublic:\n    bool hasPairSum(vector<int>& nums, int target) {\n        // Write your code here\n        return false;\n    }\n};`
     },
     sampleTestCases: [
       { input: "2 7 11 15\n9", expectedOutput: "true" },
@@ -28,16 +36,25 @@ export const arraysAndHashingProblems = [
       { input: "1 5\n10", expectedOutput: "false" }
     ],
     referenceSolution: {
-      javascript: `function solve(input) {
-  const [line1, line2] = input.trim().split('\\n');
-  const nums = line1.trim().split(/\\s+/).map(Number);
-  const target = Number(line2.trim());
+      javascript: `function hasPairSum(nums, target) {
   const seen = new Set();
   for (const n of nums) {
-    if (seen.has(target - n)) return 'true';
+    if (seen.has(target - n)) return true;
     seen.add(n);
   }
-  return 'false';
+  return false;
+}`,
+      java: `import java.util.*;
+
+class Solution {
+    public boolean hasPairSum(int[] nums, int target) {
+        Set<Integer> seen = new HashSet<>();
+        for (int n : nums) {
+            if (seen.contains(target - n)) return true;
+            seen.add(n);
+        }
+        return false;
+    }
 }`
     }
   },
@@ -54,11 +71,16 @@ export const arraysAndHashingProblems = [
     ],
     constraints: ["1 <= n <= 10^5", "-10^9 <= arr[i] <= 10^9"],
     hints: ["Count occurrences with a frequency map.", "Iterate through the array a second time to find the first element with count 1."],
+    driver: {
+      methodName: "firstNonRepeating",
+      params: [{ name: "nums", type: "int[]" }],
+      returnType: "int"
+    },
     starterCode: {
-      javascript: `function solve(input) {\n  const nums = input.trim().split(/\\s+/).map(Number);\n  // Return number as string or '-1'\n  return '-1';\n}`,
-      python: `def solve(input_str):\n    nums = list(map(int, input_str.strip().split()))\n    return '-1'`,
-      java: `public class Solution {\n    public static String solve(String input) { return "-1"; }\n}`,
-      cpp: `std::string solve(std::string input) { return "-1"; }`
+      javascript: `/**\n * @param {number[]} nums\n * @return {number}\n */\nfunction firstNonRepeating(nums) {\n  // Return first unique integer or -1\n  return -1;\n}`,
+      python: `from typing import List\n\nclass Solution:\n    def firstNonRepeating(self, nums: List[int]) -> int:\n        # Return first unique integer or -1\n        return -1`,
+      java: `import java.util.*;\n\nclass Solution {\n    public int firstNonRepeating(int[] nums) {\n        // Return first unique integer or -1\n        return -1;\n    }\n}`,
+      cpp: `#include <vector>\nusing namespace std;\n\nclass Solution {\npublic:\n    int firstNonRepeating(vector<int>& nums) {\n        // Return first unique integer or -1\n        return -1;\n    }\n};`
     },
     sampleTestCases: [
       { input: "4 5 1 2 0 4 1 2", expectedOutput: "5" },
@@ -70,14 +92,13 @@ export const arraysAndHashingProblems = [
       { input: "42", expectedOutput: "42" }
     ],
     referenceSolution: {
-      javascript: `function solve(input) {
-  const nums = input.trim().split(/\\s+/).map(Number);
+      javascript: `function firstNonRepeating(nums) {
   const freq = new Map();
   for (const n of nums) freq.set(n, (freq.get(n) || 0) + 1);
   for (const n of nums) {
-    if (freq.get(n) === 1) return String(n);
+    if (freq.get(n) === 1) return n;
   }
-  return '-1';
+  return -1;
 }`
     }
   },
@@ -93,8 +114,17 @@ export const arraysAndHashingProblems = [
     ],
     constraints: ["1 <= n <= 10^5"],
     hints: ["Scan the array from right to left maintaining the running maximum."],
+    driver: {
+      methodName: "leaders",
+      params: [{ name: "nums", type: "int[]" }],
+      returnType: "List<Integer>",
+      outputDelimiter: " "
+    },
     starterCode: {
-      javascript: `function solve(input) {\n  const nums = input.trim().split(/\\s+/).map(Number);\n  return '';\n}`
+      javascript: `/**\n * @param {number[]} nums\n * @return {number[]}\n */\nfunction leaders(nums) {\n  // Write your code here\n  return [];\n}`,
+      python: `from typing import List\n\nclass Solution:\n    def leaders(self, nums: List[int]) -> List[int]:\n        # Write your code here\n        return []`,
+      java: `import java.util.*;\n\nclass Solution {\n    public List<Integer> leaders(int[] nums) {\n        // Write your code here\n        return new ArrayList<>();\n    }\n}`,
+      cpp: `#include <vector>\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> leaders(vector<int>& nums) {\n        // Write your code here\n        return {};\n    }\n};`
     },
     sampleTestCases: [
       { input: "16 17 4 3 5 2", expectedOutput: "17 5 2" },
@@ -106,18 +136,65 @@ export const arraysAndHashingProblems = [
       { input: "10", expectedOutput: "10" }
     ],
     referenceSolution: {
-      javascript: `function solve(input) {
-  const nums = input.trim().split(/\\s+/).map(Number);
-  const leaders = [];
+      javascript: `function leaders(nums) {
+  const result = [];
   let maxRight = -Infinity;
   for (let i = nums.length - 1; i >= 0; i--) {
     if (nums[i] >= maxRight) {
-      leaders.push(nums[i]);
+      result.push(nums[i]);
       maxRight = nums[i];
     }
   }
-  return leaders.reverse().join(' ');
-}`
+  return result.reverse();
+}`,
+      python: `from typing import List
+
+class Solution:
+    def leaders(self, nums: List[int]) -> List[int]:
+        res = []
+        max_right = float('-inf')
+        for n in reversed(nums):
+            if n >= max_right:
+                res.append(n)
+                max_right = n
+        res.reverse()
+        return res`,
+      java: `import java.util.*;
+
+class Solution {
+    public List<Integer> leaders(int[] nums) {
+        List<Integer> res = new ArrayList<>();
+        int maxRight = Integer.MIN_VALUE;
+        for (int i = nums.length - 1; i >= 0; i--) {
+            if (nums[i] >= maxRight) {
+                res.add(nums[i]);
+                maxRight = nums[i];
+            }
+        }
+        Collections.reverse(res);
+        return res;
+    }
+}`,
+      cpp: `#include <algorithm>
+#include <climits>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    vector<int> leaders(vector<int>& nums) {
+        vector<int> res;
+        int maxRight = INT_MIN;
+        for (int i = (int)nums.size() - 1; i >= 0; --i) {
+            if (nums[i] >= maxRight) {
+                res.push_back(nums[i]);
+                maxRight = nums[i];
+            }
+        }
+        reverse(res.begin(), res.end());
+        return res;
+    }
+};`
     }
   },
   {
@@ -371,8 +448,16 @@ export const arraysAndHashingProblems = [
     ],
     constraints: ["1 <= nums.length <= 10^5", "-10^4 <= nums[i] <= 10^4"],
     hints: ["Kadane's algorithm: keep running max of current element vs current element + prev sum."],
+    driver: {
+      methodName: "maxSubarraySum",
+      params: [{ name: "nums", type: "int[]" }],
+      returnType: "int"
+    },
     starterCode: {
-      javascript: `function solve(input) {\n  const nums = input.trim().split(/\\s+/).map(Number);\n  return '0';\n}`
+      javascript: `/**\n * @param {number[]} nums\n * @return {number}\n */\nfunction maxSubarraySum(nums) {\n  // Write your code here\n  return 0;\n}`,
+      python: `from typing import List\n\nclass Solution:\n    def maxSubarraySum(self, nums: List[int]) -> int:\n        # Write your code here\n        return 0`,
+      java: `class Solution {\n    public int maxSubarraySum(int[] nums) {\n        // Write your code here\n        return 0;\n    }\n}`,
+      cpp: `#include <vector>\nusing namespace std;\n\nclass Solution {\npublic:\n    int maxSubarraySum(vector<int>& nums) {\n        // Write your code here\n        return 0;\n    }\n};`
     },
     sampleTestCases: [
       { input: "-2 1 -3 4 -1 2 1 -5 4", expectedOutput: "6" },
@@ -384,15 +469,14 @@ export const arraysAndHashingProblems = [
       { input: "-2 -1", expectedOutput: "-1" }
     ],
     referenceSolution: {
-      javascript: `function solve(input) {
-  const nums = input.trim().split(/\\s+/).map(Number);
+      javascript: `function maxSubarraySum(nums) {
   let maxSoFar = nums[0];
   let curMax = nums[0];
   for (let i = 1; i < nums.length; i++) {
     curMax = Math.max(nums[i], curMax + nums[i]);
     maxSoFar = Math.max(maxSoFar, curMax);
   }
-  return String(maxSoFar);
+  return maxSoFar;
 }`
     }
   }

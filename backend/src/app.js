@@ -16,6 +16,7 @@ import prepPlanRoutes from './routes/prepPlan.routes.js';
 import prepHubRoutes from './routes/prepHub.routes.js';
 import dsaRoutes from './routes/dsa.routes.js';
 import sqlRoutes from './routes/sql.routes.js';
+import aptitudeRoutes from './routes/aptitude.routes.js';
 import { isCodeExecutionConfigured, getCodeRunnerInfo } from './services/codeExecution.service.js';
 
 dotenv.config();
@@ -124,6 +125,9 @@ app.use('/api/dsa', dsaRoutes);
 
 // SQL Practice Routes
 app.use('/api/sql', sqlRoutes);
+
+// Aptitude Practice & Mock Test Routes
+app.use('/api/aptitude', aptitudeRoutes);
 
 // 404 handler for undefined API routes
 app.all('/api/*', (req, res) => {

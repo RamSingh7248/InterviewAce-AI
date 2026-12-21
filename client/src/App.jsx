@@ -19,6 +19,7 @@ import DsaPractice from './pages/DsaPractice';
 import DsaProblemDetail from './pages/DsaProblemDetail';
 import SqlPractice from './pages/SqlPractice';
 import SqlProblemDetail from './pages/SqlProblemDetail';
+import AptitudeSection from './pages/AptitudeSection';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -255,6 +256,38 @@ function App() {
             element={
               <ProtectedRoute>
                 <SqlProblemDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/aptitude"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/aptitude/quantitative" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/aptitude/quantitative"
+            element={
+              <ProtectedRoute>
+                <AptitudeSection key="quantitative" section="quantitative" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/aptitude/logical"
+            element={
+              <ProtectedRoute>
+                <AptitudeSection key="logical" section="logical" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/aptitude/verbal"
+            element={
+              <ProtectedRoute>
+                <AptitudeSection key="verbal" section="verbal" />
               </ProtectedRoute>
             }
           />

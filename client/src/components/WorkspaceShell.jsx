@@ -221,6 +221,10 @@ export default function WorkspaceShell({
                 ? location.pathname.startsWith('/community')
                 : item.to === '/prep-hub'
                 ? location.pathname.startsWith('/prep-hub')
+                : item.to.startsWith('/my-space/')
+                ? location.pathname === item.to
+                : item.to === '/ide'
+                ? location.pathname === '/ide'
                 : location.pathname === item.to;
             return (
               <Link

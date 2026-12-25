@@ -18,6 +18,7 @@ import dsaRoutes from './routes/dsa.routes.js';
 import sqlRoutes from './routes/sql.routes.js';
 import aptitudeRoutes from './routes/aptitude.routes.js';
 import communityRoutes from './routes/community.routes.js';
+import mySpaceRoutes from './routes/mySpace.routes.js';
 import { isCodeExecutionConfigured, getCodeRunnerInfo } from './services/codeExecution.service.js';
 
 dotenv.config();
@@ -133,6 +134,9 @@ app.use('/api/aptitude', aptitudeRoutes);
 
 // Community & Interview Experiences Routes
 app.use('/api/community', communityRoutes);
+
+// My Space Routes (Notes, Saved Lists, CodeSpace, Bookmarks, History)
+app.use('/api/my-space', mySpaceRoutes);
 
 // 404 handler for undefined API routes
 app.all('/api/*', (req, res) => {

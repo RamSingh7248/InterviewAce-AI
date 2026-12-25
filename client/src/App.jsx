@@ -22,6 +22,7 @@ import SqlProblemDetail from './pages/SqlProblemDetail';
 import AptitudeSection from './pages/AptitudeSection';
 import CommunityPage from './pages/CommunityPage';
 import CommunityPostDetail from './pages/CommunityPostDetail';
+import MySpacePage from './pages/MySpacePage';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -314,6 +315,70 @@ function App() {
             element={
               <ProtectedRoute>
                 <CommunityPage key="experiences" defaultType="interview_experience" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/my-space/notes" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/notes"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="notes" activeTab="notes" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/lists"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="lists" activeTab="lists" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/codespace"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="codespace" activeTab="codespace" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/bookmarks"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="bookmarks" activeTab="bookmarks" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/submissions"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="submissions" activeTab="submissions" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-space/history"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="history" activeTab="history" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ide"
+            element={
+              <ProtectedRoute>
+                <MySpacePage key="ide" activeTab="codespace" isIdeRoute />
               </ProtectedRoute>
             }
           />

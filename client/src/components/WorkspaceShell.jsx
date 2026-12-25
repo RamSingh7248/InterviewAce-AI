@@ -217,6 +217,8 @@ export default function WorkspaceShell({
                 ? location.pathname.startsWith('/sql')
                 : item.to.startsWith('/aptitude/')
                 ? location.pathname === item.to
+                : item.to === '/community'
+                ? location.pathname.startsWith('/community')
                 : item.to === '/prep-hub'
                 ? location.pathname.startsWith('/prep-hub')
                 : location.pathname === item.to;

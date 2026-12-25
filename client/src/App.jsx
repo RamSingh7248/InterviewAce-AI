@@ -20,6 +20,8 @@ import DsaProblemDetail from './pages/DsaProblemDetail';
 import SqlPractice from './pages/SqlPractice';
 import SqlProblemDetail from './pages/SqlProblemDetail';
 import AptitudeSection from './pages/AptitudeSection';
+import CommunityPage from './pages/CommunityPage';
+import CommunityPostDetail from './pages/CommunityPostDetail';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -288,6 +290,30 @@ function App() {
             element={
               <ProtectedRoute>
                 <AptitudeSection key="verbal" section="verbal" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/community"
+            element={
+              <ProtectedRoute>
+                <CommunityPage key="community" defaultType="all" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/community/posts/:id"
+            element={
+              <ProtectedRoute>
+                <CommunityPostDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/interview-experiences"
+            element={
+              <ProtectedRoute>
+                <CommunityPage key="experiences" defaultType="interview_experience" />
               </ProtectedRoute>
             }
           />

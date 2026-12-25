@@ -631,13 +631,20 @@ const InterviewSession = () => {
     }
   };
 
-  // Clear transcript control
+  // Clear transcript control — resets answer, timers, WPM, and filler count cleanly to 0
   const handleClearTranscript = () => {
     setAnswer('');
     setInterimText('');
     committedTranscriptRef.current = '';
     currentSessionFinalRef.current = '';
     currentSessionInterimRef.current = '';
+    finalTranscriptRef.current = '';
+    speechStartTimeRef.current = null;
+    lastResultTimeRef.current = null;
+    pauseCountRef.current = 0;
+    setIsSilenceDetected(false);
+    setLiveVoiceMetrics(null);
+    if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
   };
 
   // Retry speech recognition
@@ -1647,11 +1654,13 @@ const InterviewSession = () => {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                {liveVoiceMetrics && liveVoiceMetrics.wordsCount > 2 && (
-                  <span style={{ color: liveVoiceMetrics.badgeColor, fontWeight: 700 }}>
-                    {liveVoiceMetrics.wpm} WPM · {liveVoiceMetrics.fillerWordsCount} fillers
-                  </span>
-                )}
+                <span
+                  id="live-wpm-badge"
+                  data-testid="live-wpm-badge"
+                  style={{ color: (liveVoiceMetrics?.wordsCount || 0) > 0 ? liveVoiceMetrics.badgeColor : 'var(--text-muted)', fontWeight: 700 }}
+                >
+                  {liveVoiceMetrics?.wpm ?? 0} WPM · {liveVoiceMetrics?.fillerWordsCount ?? 0} fillers
+                </span>
                 <select
                   value={sessionLanguage}
                   onChange={(e) => handleLanguageChange(e.target.value)}
@@ -1717,6 +1726,22 @@ const InterviewSession = () => {
                 currentSessionInterimRef.current = '';
                 finalTranscriptRef.current = val;
                 setInterimText('');
+
+                if (!val.trim()) {
+                  speechStartTimeRef.current = null;
+                  lastResultTimeRef.current = null;
+                  pauseCountRef.current = 0;
+                  setIsSilenceDetected(false);
+                  setLiveVoiceMetrics(null);
+                  if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
+                } else {
+                  const now = Date.now();
+                  if (!speechStartTimeRef.current) {
+                    speechStartTimeRef.current = now;
+                  }
+                  const durationSec = Math.max(1, Math.round((now - speechStartTimeRef.current) / 1000));
+                  setLiveVoiceMetrics(analyzeTranscriptMetrics(val, durationSec, pauseCountRef.current));
+                }
               }}
               placeholder="Speak using your microphone or type your technical response here. Cover internal mechanisms, edge cases, and production trade-offs..."
               disabled={submitting}

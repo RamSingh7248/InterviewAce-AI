@@ -22,9 +22,17 @@ export function analyzeTranscriptMetrics(transcript = '', durationSeconds = 0, p
   const words = text ? text.split(/\s+/).filter(Boolean) : [];
   const wordsCount = words.length;
 
-  const effectiveDuration = durationSeconds > 0 ? durationSeconds : Math.max(1, Math.round((wordsCount / 130) * 60));
-  const durationMinutes = Math.max(0.08, effectiveDuration / 60);
-  const wpm = wordsCount > 0 ? Math.round(wordsCount / durationMinutes) : 0;
+  const hasValidDuration = Number.isFinite(durationSeconds) && durationSeconds > 0;
+  const effectiveDuration = wordsCount === 0
+    ? 0
+    : hasValidDuration
+    ? Math.max(1, durationSeconds)
+    : 0;
+  // Require at least 3s elapsed window and clamp burst/paste spikes at 260 WPM
+  const rawWpm = wordsCount > 0 && effectiveDuration > 0
+    ? Math.round(wordsCount / (Math.max(3, effectiveDuration) / 60))
+    : 0;
+  const wpm = Math.min(260, rawWpm);
 
   const foundFillers = [];
   let fillerWordsCount = 0;
@@ -43,7 +51,7 @@ export function analyzeTranscriptMetrics(transcript = '', durationSeconds = 0, p
   let paceAssessment = 'Optimal pace';
   let badgeColor = '#22c55e'; // green
 
-  if (wordsCount === 0) {
+  if (wordsCount === 0 || wpm === 0) {
     paceAssessment = 'Waiting for speech';
     badgeColor = 'var(--text-muted)';
   } else if (wpm < 85) {

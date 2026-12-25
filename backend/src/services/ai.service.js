@@ -1115,112 +1115,108 @@ Return ONLY valid JSON matching this schema:
   }
 }`;
 
-      const evalResult = await callGemini(prompt, 'You are a rigorous technical interviewer who outputs strictly valid JSON.', 18000);
+      const evalResult = await callGemini(prompt, 'You are a rigorous technical interviewer who outputs strictly valid JSON.', 25000);
 
       if (evalResult && typeof evalResult === 'object') {
-        const validVerdicts = ['correct', 'partially_correct', 'incorrect', 'unclear', 'empty'];
-        const isValidScore = (value) => Number.isFinite(value) && value >= 0 && value <= 10;
+        const validVerdicts = new Set(['correct', 'partially_correct', 'incorrect', 'unclear', 'empty']);
+        const toNumericScore = (value) => {
+          if (typeof value === 'number' && Number.isFinite(value)) return value;
+          if (typeof value === 'string' && value.trim() !== '') {
+            const parsed = Number(value);
+            if (Number.isFinite(parsed)) return parsed;
+          }
+          return NaN;
+        };
+        const isValidScore = (value) => {
+          const num = toNumericScore(value);
+          return Number.isFinite(num) && num >= 0 && num <= 10;
+        };
+        const clampScore = (v, defaultVal = 5) => {
+          const num = toNumericScore(v);
+          return Number.isNaN(num) ? defaultVal : Math.min(10, Math.max(0, Math.round(num * 10) / 10));
+        };
+        const toStringArray = (val) =>
+          Array.isArray(val) ? val.map((item) => String(item ?? '').trim()).filter(Boolean) : [];
+
         const scoreNames = ['technicalAccuracy', 'completeness', 'depth', 'clarity', 'communication'];
-        const dimensionNames = [
-          'technicalCorrectness',
-          'relevance',
-          'conceptualUnderstanding',
-          'completeness',
-          'explanationClarity',
-          'practicalApplication'
-        ];
-        const arrayNames = ['keyPointsCovered', 'keyPointsMissed', 'mistakes', 'strengths', 'improvements', 'followUpQuestions', 'revisionTopics'];
-        const hasValidDimensions = evalResult.dimensions
-          && dimensionNames.every((name) => (
-            isValidScore(evalResult.dimensions[name]?.score)
-            && typeof evalResult.dimensions[name]?.feedback === 'string'
-          ));
-        if (
-          !isValidScore(evalResult.overallScore)
-          || !evalResult.scores
-          || !scoreNames.every((name) => isValidScore(evalResult.scores[name]))
-          || !hasValidDimensions
-          || !arrayNames.every((name) => Array.isArray(evalResult[name]))
-          || !validVerdicts.includes(evalResult.verdict)
-          || !Number.isFinite(evalResult.confidence)
-          || evalResult.confidence < 0
-          || evalResult.confidence > 1
-          || typeof evalResult.feedback !== 'string'
-          || typeof evalResult.betterAnswer !== 'string'
-          || typeof evalResult.practicalExample !== 'string'
-        ) {
+        const hasOverall = isValidScore(evalResult.overallScore);
+        const hasCoreScores = Boolean(
+          evalResult.scores &&
+          typeof evalResult.scores === 'object' &&
+          scoreNames.some((name) => isValidScore(evalResult.scores[name]))
+        );
+
+        if (!hasOverall || !hasCoreScores) {
+          console.warn('[AI Evaluation Validation] Rejected Gemini payload missing core scores:', {
+            hasOverall,
+            overallScore: evalResult.overallScore,
+            scoreKeys: evalResult.scores ? Object.keys(evalResult.scores) : null
+          });
           throw new Error('AI evaluation response did not include valid scored feedback.');
         }
 
-        const clampScore = (v, defaultVal = 5) => {
-          const num = Number(v);
-          return isNaN(num) ? defaultVal : Math.min(10, Math.max(0, Math.round(num * 10) / 10));
-        };
-
-        const rawDims = evalResult.dimensions || {};
-        const dimensions = {
-          technicalCorrectness: {
-            score: clampScore(rawDims.technicalCorrectness?.score ?? evalResult.scores?.technicalAccuracy, 6),
-            maxScore: 10,
-            feedback: rawDims.technicalCorrectness.feedback
-          },
-          relevance: {
-            score: clampScore(rawDims.relevance?.score ?? evalResult.scores?.communication, 7),
-            maxScore: 10,
-            feedback: rawDims.relevance.feedback
-          },
-          conceptualUnderstanding: {
-            score: clampScore(rawDims.conceptualUnderstanding?.score ?? evalResult.scores?.depth, 6),
-            maxScore: 10,
-            feedback: rawDims.conceptualUnderstanding.feedback
-          },
-          completeness: {
-            score: clampScore(rawDims.completeness?.score ?? evalResult.scores?.completeness, 5),
-            maxScore: 10,
-            feedback: rawDims.completeness.feedback
-          },
-          explanationClarity: {
-            score: clampScore(rawDims.explanationClarity?.score ?? evalResult.scores?.clarity, 7),
-            maxScore: 10,
-            feedback: rawDims.explanationClarity.feedback
-          },
-          practicalApplication: {
-            score: clampScore(rawDims.practicalApplication?.score ?? evalResult.scores?.depth, 6),
-            maxScore: 10,
-            feedback: rawDims.practicalApplication.feedback
-          }
-        };
-
-        // Weighted dimensional score calculation
-        const calculatedScore = clampScore(evalResult.overallScore ?? (
-          dimensions.technicalCorrectness.score * 0.25 +
-          dimensions.relevance.score * 0.15 +
-          dimensions.conceptualUnderstanding.score * 0.20 +
-          dimensions.completeness.score * 0.15 +
-          dimensions.explanationClarity.score * 0.10 +
-          dimensions.practicalApplication.score * 0.15
-        ), 5);
-
+        const calculatedScore = clampScore(evalResult.overallScore, 5);
         const score100 = Math.round(calculatedScore * 10);
 
-        const derivedVerdict = evalResult.verdict;
-
         const scores = {
-          technicalAccuracy: clampScore(evalResult.scores?.technicalAccuracy ?? dimensions.technicalCorrectness.score, 6),
-          completeness: clampScore(evalResult.scores?.completeness ?? dimensions.completeness.score, 6),
-          depth: clampScore(evalResult.scores?.depth ?? dimensions.conceptualUnderstanding.score, 6),
-          clarity: clampScore(evalResult.scores?.clarity ?? dimensions.explanationClarity.score, 6),
-          communication: clampScore(evalResult.scores?.communication ?? dimensions.relevance.score, 6)
+          technicalAccuracy: clampScore(evalResult.scores.technicalAccuracy, calculatedScore),
+          completeness: clampScore(evalResult.scores.completeness, calculatedScore),
+          depth: clampScore(evalResult.scores.depth, calculatedScore),
+          clarity: clampScore(evalResult.scores.clarity, calculatedScore),
+          communication: clampScore(evalResult.scores.communication, calculatedScore)
         };
 
-        const keyPointsCovered = Array.isArray(evalResult.keyPointsCovered) ? evalResult.keyPointsCovered : [];
-        const keyPointsMissed = evalResult.keyPointsMissed;
+        const rawDims = evalResult.dimensions && typeof evalResult.dimensions === 'object' ? evalResult.dimensions : {};
+        const buildDim = (key, fallbackScore, defaultFeedback) => ({
+          score: clampScore(rawDims[key]?.score ?? fallbackScore, fallbackScore),
+          maxScore: 10,
+          feedback: typeof rawDims[key]?.feedback === 'string' && rawDims[key].feedback.trim()
+            ? rawDims[key].feedback.trim()
+            : defaultFeedback
+        });
 
-        const mistakes = evalResult.mistakes;
-        const strengths = evalResult.strengths;
-        const improvements = evalResult.improvements;
-        const betterAnswer = evalResult.betterAnswer;
-        const confidence = evalResult.confidence;
+        const dimensions = {
+          technicalCorrectness: buildDim('technicalCorrectness', scores.technicalAccuracy, 'Evaluated for factual and technical accuracy.'),
+          relevance: buildDim('relevance', scores.communication, 'Evaluated for relevance to the interview question.'),
+          conceptualUnderstanding: buildDim('conceptualUnderstanding', scores.depth, 'Evaluated for depth of underlying concepts.'),
+          completeness: buildDim('completeness', scores.completeness, 'Evaluated for coverage of key expected points.'),
+          explanationClarity: buildDim('explanationClarity', scores.clarity, 'Evaluated for clarity and structure.'),
+          practicalApplication: buildDim('practicalApplication', scores.depth, 'Evaluated for practical trade-offs and edge cases.')
+        };
+
+        const rawVerdict = typeof evalResult.verdict === 'string'
+          ? evalResult.verdict.trim().toLowerCase().replace(/[\s-]+/g, '_')
+          : '';
+        const derivedVerdict = validVerdicts.has(rawVerdict)
+          ? rawVerdict
+          : rawVerdict === 'partial'
+          ? 'partially_correct'
+          : rawVerdict === 'wrong'
+          ? 'incorrect'
+          : calculatedScore >= 7
+          ? 'correct'
+          : calculatedScore >= 4
+          ? 'partially_correct'
+          : 'incorrect';
+
+        const keyPointsCovered = toStringArray(evalResult.keyPointsCovered);
+        const keyPointsMissed = toStringArray(evalResult.keyPointsMissed);
+        const mistakes = toStringArray(evalResult.mistakes ?? evalResult.incorrectStatements);
+        const strengths = toStringArray(evalResult.strengths);
+        const improvements = toStringArray(evalResult.improvements ?? evalResult.suggestions);
+        const betterAnswer = typeof evalResult.betterAnswer === 'string' && evalResult.betterAnswer.trim()
+          ? evalResult.betterAnswer.trim()
+          : (referenceAnswer || 'Review the expected key points and structure your explanation around core mechanics and trade-offs.');
+        const parsedConf = toNumericScore(evalResult.confidence);
+        const confidence = Number.isFinite(parsedConf) && parsedConf >= 0 && parsedConf <= 1 ? parsedConf : 0.85;
+        const feedback = typeof evalResult.feedback === 'string' && evalResult.feedback.trim()
+          ? evalResult.feedback.trim()
+          : `Answer scored ${calculatedScore}/10 by live AI evaluation.`;
+        const practicalExample = typeof evalResult.practicalExample === 'string' && evalResult.practicalExample.trim()
+          ? evalResult.practicalExample.trim()
+          : defaultPracticalExample;
+        const followUpQuestions = toStringArray(evalResult.followUpQuestions).slice(0, 2);
+        const revisionTopics = toStringArray(evalResult.revisionTopics);
 
         const geminiOutput = {
           overallScore: calculatedScore,
@@ -1230,8 +1226,8 @@ Return ONLY valid JSON matching this schema:
           keyPointsCovered,
           keyPointsMissed,
           mistakes,
-          strengths,
-          improvements,
+          strengths: strengths.length > 0 ? strengths : ['Attempted the question with relevant direction.'],
+          improvements: improvements.length > 0 ? improvements : ['Add concrete edge cases and trade-offs to strengthen the answer.'],
           betterAnswer,
           confidence,
           evaluatorLabel: 'AI Evaluation',
@@ -1240,15 +1236,15 @@ Return ONLY valid JSON matching this schema:
           verdict: derivedVerdict,
           depthRating: evalResult.depthRating || (calculatedScore >= 7 ? 'in-depth' : calculatedScore >= 4 ? 'adequate' : 'superficial'),
           accuracyRating: evalResult.accuracyRating || (calculatedScore >= 7 ? 'accurate' : calculatedScore >= 4 ? 'mostly_accurate' : 'misconceptions'),
-          feedback: evalResult.feedback,
+          feedback,
           missingConcepts: keyPointsMissed,
           incorrectStatements: mistakes,
-          corrections: Array.isArray(evalResult.corrections) ? evalResult.corrections : [],
-          suggestions: improvements,
+          corrections: toStringArray(evalResult.corrections),
+          suggestions: improvements.length > 0 ? improvements : ['Add concrete edge cases and trade-offs to strengthen the answer.'],
           idealAnswer: betterAnswer,
-          practicalExample: evalResult.practicalExample,
-          followUpQuestions: evalResult.followUpQuestions.slice(0, 2),
-          revisionTopics: evalResult.revisionTopics,
+          practicalExample,
+          followUpQuestions: followUpQuestions.length > 0 ? followUpQuestions : defaultFollowUps,
+          revisionTopics: revisionTopics.length > 0 ? revisionTopics : defaultRevisionTopics,
           dimensions
         };
 

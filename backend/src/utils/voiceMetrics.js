@@ -36,10 +36,10 @@ export function computeVoiceMetrics(transcript = '', clientMetrics = {}) {
   // Use client-measured duration if valid; otherwise estimate based on standard speaking rate (~130 WPM)
   let durationSeconds = Number(clientMetrics.durationSeconds);
   if (!durationSeconds || durationSeconds <= 0) {
-    durationSeconds = Math.max(1, Math.round((wordsCount / 130) * 60));
+    durationSeconds = wordsCount > 0 ? Math.max(1, Math.round((wordsCount / 130) * 60)) : 0;
   }
-  const durationMinutes = Math.max(0.08, durationSeconds / 60);
-  const wpm = wordsCount > 0 ? Math.round(wordsCount / durationMinutes) : 0;
+  const durationMinutes = Math.max(3 / 60, durationSeconds / 60);
+  const wpm = wordsCount > 0 ? Math.min(260, Math.round(wordsCount / durationMinutes)) : 0;
 
   // Detect filler words
   const foundFillers = [];

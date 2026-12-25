@@ -23,6 +23,9 @@ import AptitudeSection from './pages/AptitudeSection';
 import CommunityPage from './pages/CommunityPage';
 import CommunityPostDetail from './pages/CommunityPostDetail';
 import MySpacePage from './pages/MySpacePage';
+import GamificationPage from './pages/GamificationPage';
+import BlogsPage from './pages/BlogsPage';
+import BlogArticlePage from './pages/BlogArticlePage';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -379,6 +382,30 @@ function App() {
             element={
               <ProtectedRoute>
                 <MySpacePage key="ide" activeTab="codespace" isIdeRoute />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/gamification"
+            element={
+              <ProtectedRoute>
+                <GamificationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/blogs"
+            element={
+              <ProtectedRoute>
+                <BlogsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/blogs/:slug"
+            element={
+              <ProtectedRoute>
+                <BlogArticlePage />
               </ProtectedRoute>
             }
           />

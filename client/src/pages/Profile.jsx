@@ -364,9 +364,18 @@ const Profile = () => {
               fontSize: '1.8rem',
               fontWeight: 700,
               color: '#ffffff',
+              overflow: 'hidden',
               boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)'
             }}>
-              {getInitials(user?.name)}
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={`${user.name || 'User'} avatar`}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                getInitials(user?.name)
+              )}
             </div>
 
             <div>
@@ -473,9 +482,9 @@ const Profile = () => {
                   <span style={{ fontSize: '0.95rem', fontWeight: 500, color: 'var(--text-primary)' }}>{user?.name}</span>
                 </div>
 
-                <div style={{ backgroundColor: 'var(--bg-card-subtle)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ backgroundColor: 'var(--bg-card-subtle)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-subtle)', minWidth: 0 }}>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Registered Email</span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 500, color: 'var(--text-primary)' }}>{user?.email}</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 500, color: 'var(--text-primary)', display: 'block', overflowWrap: 'anywhere' }}>{user?.email}</span>
                 </div>
 
                 <div style={{ backgroundColor: 'var(--bg-card-subtle)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
@@ -767,12 +776,19 @@ const Profile = () => {
 
             {/* Section E: Resume Skills & Projects Context */}
             <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: '14px', padding: '24px', boxShadow: 'var(--shadow-card)', transition: 'background-color var(--transition-fast), border-color var(--transition-fast)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
                 <h2 style={{ fontSize: '1.15rem', fontWeight: 600, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Sparkles size={18} color="#818cf8" /> Resume Skills &amp; Projects (AI Interview Context)
                 </h2>
-                <Button variant="ghost" size="sm" onClick={() => { setIsEditing(true); setSearchParams({ edit: 'true' }); }}>
-                  <Edit3 size={14} /> Edit Context
+                <Button
+                  variant="outline"
+                  size="sm"
+                  fullWidth={false}
+                  icon={<Edit3 size={14} />}
+                  style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                  onClick={() => { setIsEditing(true); setSearchParams({ edit: 'true' }); }}
+                >
+                  Edit Context
                 </Button>
               </div>
               <p style={{ margin: '0 0 14px 0', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -799,7 +815,7 @@ const Profile = () => {
                   <p style={{ margin: '0 0 10px 0', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
                     No resume context added yet. Add your tech stack and project highlights to give the AI interviewer tailored context.
                   </p>
-                  <Button variant="outline" size="sm" onClick={() => { setIsEditing(true); setSearchParams({ edit: 'true' }); }}>
+                  <Button variant="outline" size="sm" fullWidth={false} onClick={() => { setIsEditing(true); setSearchParams({ edit: 'true' }); }}>
                     Add Resume Context
                   </Button>
                 </div>

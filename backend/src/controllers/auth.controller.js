@@ -908,9 +908,63 @@ export const updateProfile = async (req, res, next) => {
       phoneNumber,
       college,
       graduationYear,
+      avatarUrl,
       resumeSkillsText,
-      preferences = {}
+      preferences = {},
+      notificationSettings,
+      privacySettings
     } = getRequestBody(req);
+
+    // Optional profile photo URL or bounded raster image data URL (never SVG / javascript:)
+    if (avatarUrl !== undefined) {
+      const trimmedAvatar = String(avatarUrl || '').trim();
+      if (!trimmedAvatar) {
+        user.avatarUrl = '';
+      } else if (trimmedAvatar.length > 200000) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Profile photo exceeds the maximum supported size (approx. 150 KB).'
+        });
+      } else {
+        const isRasterDataUrl = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmedAvatar);
+        let isSafeHttp = false;
+        if (!isRasterDataUrl) {
+          try {
+            const parsed = new URL(trimmedAvatar);
+            isSafeHttp = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+          } catch {
+            isSafeHttp = false;
+          }
+        }
+        if (!isRasterDataUrl && !isSafeHttp) {
+          return res.status(400).json({
+            status: 'error',
+            message: 'Profile photo must be an https:// image URL or a PNG/JPEG/WebP upload.'
+          });
+        }
+        user.avatarUrl = trimmedAvatar;
+      }
+    }
+
+    // Optional notification settings (explicit boolean allowlist)
+    if (notificationSettings && typeof notificationSettings === 'object') {
+      if (!user.notificationSettings) user.notificationSettings = {};
+      for (const key of ['emailUpdates', 'studyReminders', 'weeklyDigest', 'communityReplies']) {
+        if (typeof notificationSettings[key] === 'boolean') {
+          user.notificationSettings[key] = notificationSettings[key];
+        }
+      }
+    }
+
+    // Optional privacy settings (explicit boolean allowlist)
+    if (privacySettings && typeof privacySettings === 'object') {
+      if (!user.privacySettings) user.privacySettings = {};
+      for (const key of ['showOnLeaderboard', 'publicProfile', 'showCollege']) {
+        if (typeof privacySettings[key] === 'boolean') {
+          user.privacySettings[key] = privacySettings[key];
+        }
+      }
+    }
 
     // Optional resume skills / project text for interview personalization
     if (resumeSkillsText !== undefined) {

@@ -724,9 +724,16 @@ export const getPublicProfile = async (req, res, next) => {
       return res.status(400).json({ status: 'error', message: 'Invalid user ID.' });
     }
 
-    const user = await User.findById(userId).select('name preferences.targetRole createdAt').lean();
+    const user = await User.findById(userId)
+      .select('name college preferences.targetRole privacySettings createdAt')
+      .lean();
     if (!user) {
       return res.status(404).json({ status: 'error', message: 'User profile not found.' });
+    }
+
+    const isOwner = String(user._id) === String(req.user._id);
+    if (!isOwner && user.privacySettings?.publicProfile === false) {
+      return res.status(403).json({ status: 'error', message: 'This user has set their profile to private.' });
     }
 
     const posts = await CommunityPost.find({ authorId: user._id, moderationStatus: { $ne: 'removed' } })
@@ -743,6 +750,7 @@ export const getPublicProfile = async (req, res, next) => {
       data: {
         profile: {
           ...serializeAuthor(user),
+          college: user.privacySettings?.showCollege === true ? user.college || '' : '',
           postsCount: posts.length,
           experiencesCount,
           totalUpvotes

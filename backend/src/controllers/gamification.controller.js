@@ -350,7 +350,7 @@ export const getLeaderboard = async (req, res, next) => {
       allPosts,
       allBlogs
     ] = await Promise.all([
-      User.find({ status: 'active' }).select('name').lean(),
+      User.find({ status: 'active' }).select('name privacySettings.showOnLeaderboard').lean(),
       DsaProgress.find({ status: 'solved' }).select('userId problemSlug solvedAt updatedAt').lean(),
       CodingProblem.find({}).select('slug difficulty').lean(),
       SqlProgress.find({ status: 'solved' }).select('userId solvedAt updatedAt').lean(),
@@ -435,6 +435,11 @@ export const getLeaderboard = async (req, res, next) => {
     }
 
     const ranked = users
+      .filter((u) => {
+        const uid = String(u._id);
+        const visible = u.privacySettings?.showOnLeaderboard !== false;
+        return visible || uid === currentUserId;
+      })
       .map((u) => {
         const uid = String(u._id);
         const st = statsByUser.get(uid) || { xp: 0, dsaSolved: 0, sqlSolved: 0, interviewsCompleted: 0, days: new Set() };
@@ -451,7 +456,8 @@ export const getLeaderboard = async (req, res, next) => {
           dsaSolved: st.dsaSolved,
           sqlSolved: st.sqlSolved,
           interviewsCompleted: st.interviewsCompleted,
-          isCurrentUser: uid === currentUserId
+          isCurrentUser: uid === currentUserId,
+          isHidden: u.privacySettings?.showOnLeaderboard === false
         };
       })
       .filter((r) => r.xp > 0 || r.isCurrentUser)

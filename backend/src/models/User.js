@@ -83,6 +83,22 @@ const userSchema = new mongoose.Schema(
       default: '',
       trim: true
     },
+    avatarUrl: {
+      type: String,
+      default: '',
+      maxlength: 220000
+    },
+    notificationSettings: {
+      emailUpdates: { type: Boolean, default: true },
+      studyReminders: { type: Boolean, default: true },
+      weeklyDigest: { type: Boolean, default: false },
+      communityReplies: { type: Boolean, default: true }
+    },
+    privacySettings: {
+      showOnLeaderboard: { type: Boolean, default: true },
+      publicProfile: { type: Boolean, default: true },
+      showCollege: { type: Boolean, default: false }
+    },
     status: {
       type: String,
       enum: ['active', 'inactive', 'suspended'],

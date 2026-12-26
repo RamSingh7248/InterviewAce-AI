@@ -26,6 +26,8 @@ import MySpacePage from './pages/MySpacePage';
 import GamificationPage from './pages/GamificationPage';
 import BlogsPage from './pages/BlogsPage';
 import BlogArticlePage from './pages/BlogArticlePage';
+import SettingsPage from './pages/SettingsPage';
+import HelpSupportPage from './pages/HelpSupportPage';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import PolicyDraft from './pages/PolicyDraft';
@@ -406,6 +408,22 @@ function App() {
             element={
               <ProtectedRoute>
                 <BlogArticlePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <SettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/help-support"
+            element={
+              <ProtectedRoute>
+                <HelpSupportPage />
               </ProtectedRoute>
             }
           />

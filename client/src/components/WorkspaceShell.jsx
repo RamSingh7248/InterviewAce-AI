@@ -229,6 +229,10 @@ export default function WorkspaceShell({
                 ? location.pathname.startsWith('/blogs')
                 : item.to === '/gamification'
                 ? location.pathname === '/gamification'
+                : item.to === '/settings'
+                ? location.pathname === '/settings'
+                : item.to === '/help-support'
+                ? location.pathname === '/help-support'
                 : location.pathname === item.to;
             return (
               <Link

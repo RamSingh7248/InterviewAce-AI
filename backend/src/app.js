@@ -21,6 +21,7 @@ import communityRoutes from './routes/community.routes.js';
 import mySpaceRoutes from './routes/mySpace.routes.js';
 import gamificationRoutes from './routes/gamification.routes.js';
 import blogRoutes from './routes/blog.routes.js';
+import supportRoutes from './routes/support.routes.js';
 import { isCodeExecutionConfigured, getCodeRunnerInfo } from './services/codeExecution.service.js';
 
 dotenv.config();
@@ -77,7 +78,7 @@ app.use(cors({
 }));
 
 // Body and Cookie Parsers
-app.use(express.json());
+app.use(express.json({ limit: '512kb' }));
 app.use(cookieParser());
 
 // Health Check Endpoint
@@ -143,6 +144,9 @@ app.use('/api/my-space', mySpaceRoutes);
 // Gamification & Blogs Routes
 app.use('/api/gamification', gamificationRoutes);
 app.use('/api/blogs', blogRoutes);
+
+// Help & Support Tickets Routes
+app.use('/api/support', supportRoutes);
 
 // 404 handler for undefined API routes
 app.all('/api/*', (req, res) => {

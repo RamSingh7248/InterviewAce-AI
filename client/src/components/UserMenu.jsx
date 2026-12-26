@@ -86,7 +86,7 @@ export const UserMenu = () => {
           outline: 'none'
         }}
       >
-        {/* Avatar Circle with initials */}
+        {/* Avatar Circle with photo or initials */}
         <div style={{
           width: '28px',
           height: '28px',
@@ -99,9 +99,18 @@ export const UserMenu = () => {
           fontWeight: 600,
           fontSize: '0.78rem',
           letterSpacing: '0.02em',
+          overflow: 'hidden',
           boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
         }}>
-          {initials}
+          {user?.avatarUrl ? (
+            <img
+              src={user.avatarUrl}
+              alt={`${user.name || 'User'} avatar`}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          ) : (
+            initials
+          )}
         </div>
 
         <span className="dashboard-user-menu-name" style={{
@@ -327,7 +336,7 @@ export const UserMenu = () => {
             </Link>
 
             <Link
-              to="/profile?edit=true"
+              to="/settings"
               onClick={() => setIsOpen(false)}
               style={{
                 display: 'flex',
@@ -345,7 +354,7 @@ export const UserMenu = () => {
               onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
             >
               <Settings size={15} style={{ color: 'var(--text-muted)' }} />
-              <span>Edit Preferences</span>
+              <span>Settings</span>
             </Link>
           </div>
 

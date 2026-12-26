@@ -16,8 +16,8 @@ export const DASHBOARD_NAV_ITEMS = [
   { label: 'CodeSpace', to: '/my-space/codespace', group: 'My Space', feature: 'codespace' },
   { label: 'Interview Experiences', to: '/interview-experiences', group: 'Explore', feature: 'interview-experiences' },
   { label: 'Profile', to: '/profile', group: 'Account', feature: 'profile' },
-  { label: 'Settings', to: '/profile', group: 'Account', feature: 'settings' },
-  { label: 'Help & Support', to: '/features/help-support', group: 'Account', feature: 'help-support' }
+  { label: 'Settings', to: '/settings', group: 'Account', feature: 'settings' },
+  { label: 'Help & Support', to: '/help-support', group: 'Account', feature: 'help-support' }
 ];
 
 export const FEATURE_DETAILS = {

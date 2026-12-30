@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { 
-  User, 
   Camera, 
   CameraOff, 
   Mic, 
@@ -8,7 +7,6 @@ import {
   ShieldCheck, 
   AlertCircle,
   Volume2,
-  VolumeX,
   Pause
 } from 'lucide-react';
 

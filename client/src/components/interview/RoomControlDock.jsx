@@ -8,8 +8,6 @@ import {
   Pause, 
   PhoneOff, 
   Keyboard, 
-  Sparkles,
-  HelpCircle,
   RotateCcw
 } from 'lucide-react';
 

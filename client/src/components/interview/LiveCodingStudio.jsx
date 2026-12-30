@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Editor from '@monaco-editor/react';
 import { 
   Play, 
@@ -9,19 +9,13 @@ import {
   Clock, 
   CheckCircle2, 
   AlertCircle, 
-  XCircle, 
   Loader2, 
-  ChevronRight, 
   Award, 
   Sparkles, 
   Lightbulb,
-  Maximize2,
-  HelpCircle,
   FileCode,
-  Zap,
   ArrowRight
 } from 'lucide-react';
-import Button from '../ui/Button';
 import api from '../../services/api';
 
 const STARTER_TEMPLATES = {

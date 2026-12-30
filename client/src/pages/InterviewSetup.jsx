@@ -21,7 +21,6 @@ import {
   Briefcase,
   Workflow,
   Building2,
-  RefreshCw,
   Search,
   Code,
   ShieldCheck,
@@ -33,7 +32,6 @@ import {
   Target,
   Mic
 } from 'lucide-react';
-import Button from '../components/ui/Button';
 import UserMenu from '../components/UserMenu';
 import '../styles/auth.css';
 

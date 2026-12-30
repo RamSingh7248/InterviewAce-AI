@@ -7,7 +7,6 @@ import {
   ArrowLeft, 
   ArrowRight, 
   Target, 
-  Award, 
   AlertTriangle, 
   TrendingUp, 
   TrendingDown, 
@@ -15,14 +14,10 @@ import {
   HelpCircle, 
   Loader2, 
   RefreshCw, 
-  BookOpen, 
-  Zap, 
   Clock,
   Sparkles,
   BarChart3,
-  CheckCircle2,
-  Lock,
-  Layers
+  Lock
 } from 'lucide-react';
 import '../styles/auth.css';
 

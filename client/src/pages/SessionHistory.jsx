@@ -4,20 +4,13 @@ import api from '../services/api';
 import UserMenu from '../components/UserMenu';
 import {
   Calendar,
-  Award,
   ArrowRight,
   RotateCcw,
   Search,
-  Filter,
-  CheckCircle2,
-  Clock,
-  HelpCircle,
-  BarChart2,
   ChevronLeft,
   ChevronRight,
   Loader2,
   Layers,
-  Sparkles,
   ArrowLeft
 } from 'lucide-react';
 import Button from '../components/ui/Button';

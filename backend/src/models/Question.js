@@ -87,7 +87,7 @@ const questionSchema = new mongoose.Schema(
     }],
     interviewMode: {
       type: String,
-      enum: ['mixed', 'conceptual', 'coding', 'sql', 'debugging', 'scenario', 'system_design'],
+      enum: ['mixed', 'conceptual', 'coding', 'live_coding', 'sql', 'debugging', 'scenario', 'system_design'],
       default: 'mixed',
       index: true
     },

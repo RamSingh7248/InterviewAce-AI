@@ -7,7 +7,6 @@ import {
   ShieldCheck, 
   Sparkles, 
   ArrowRight, 
-  AlertCircle,
   Globe
 } from 'lucide-react';
 

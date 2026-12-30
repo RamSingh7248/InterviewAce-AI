@@ -17,7 +17,6 @@ const DeviceCheckModal = ({
   isOpen = false,
   onJoinRoom,
   micPermission = 'prompt',
-  cameraPermission = 'prompt',
   cameraError = '',
   cameraStream = null,
   isCameraOn = false,

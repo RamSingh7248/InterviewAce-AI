@@ -100,8 +100,7 @@ export default function LiveCodingStudio({
   onProceed,
   advancing,
   serverClockOffset = 0,
-  nowTs = Date.now(),
-  user
+  nowTs = Date.now()
 }) {
   // Determine initial language based on interview category
   const getInitialLang = () => {
@@ -223,7 +222,7 @@ export default function LiveCodingStudio({
         setHintsRevealedCount(res.data.hintsRevealed);
         setShowHint(true);
       }
-    } catch (err) {
+    } catch {
       setShowHint(true);
       setHintsRevealedCount(prev => prev + 1);
     }

@@ -147,10 +147,10 @@ const SkillGapAnalyzer = () => {
   const navigate = useNavigate();
 
   const [overview, setOverview] = useState(null);
-  const [gaps, setGaps] = useState(null);
+  const [, setGaps] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedCategory] = useState('');
   const [activeTab, setActiveTab] = useState('weakest'); // 'weakest' | 'strongest' | 'all'
 
   const fetchAnalytics = useCallback(async () => {

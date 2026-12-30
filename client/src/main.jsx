@@ -11,7 +11,7 @@ try {
     sessionStorage.removeItem('redirect_path');
     window.history.replaceState(null, '', redirectPath);
   }
-} catch (e) {
+} catch {
   // Ignore sessionStorage errors
 }
 

@@ -18,15 +18,10 @@ const AIAvatarTile = ({
   interviewerState = 'ready', // 'ready' | 'speaking' | 'listening' | 'thinking' | 'paused'
   currentQuestionText = '',
   questionNumber = 1,
-  totalQuestions = 5,
-  category = 'Technical',
-  topic = '',
-  difficulty = 'Medium',
   onReplayQuestion,
   isSpeaking = false,
   isPaused = false,
-  activeVoiceName = 'Natural Browser Voice',
-  currentSpokenWord = ''
+  activeVoiceName = 'Natural Browser Voice'
 }) => {
   // Status badge config
   const getStatusBadge = () => {

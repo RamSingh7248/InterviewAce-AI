@@ -36,34 +36,6 @@ import voiceManager from '../services/voiceManager';
 import { analyzeTranscriptMetrics } from '../utils/voiceMetricsCalculator';
 import '../styles/auth.css';
 
-// Interview mode labels for display
-const MODE_LABELS = {
-  mixed: 'Mixed Technical',
-  conceptual: 'Conceptual Deep-Dive',
-  coding: 'Live Coding',
-  live_coding: 'Live Coding',
-  sql: 'SQL & Database',
-  debugging: 'Debugging Round',
-  system_design: 'System Design',
-  scenario: 'Scenario-Based',
-  role_specific: 'Role-Specific'
-};
-
-const LEVEL_LABELS = {
-  internship: 'Internship',
-  fresher: 'Fresher',
-  junior: 'Junior',
-  mid: 'Mid-Level',
-  senior: 'Senior / Staff'
-};
-
-const CONFIDENCE_OPTIONS = [
-  { value: 1, label: 'Not Sure', color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
-  { value: 2, label: 'Somewhat', color: '#f97316', bg: 'rgba(249,115,22,0.12)' },
-  { value: 3, label: 'Confident', color: '#eab308', bg: 'rgba(234,179,8,0.12)' },
-  { value: 4, label: 'Very Confident', color: '#22c55e', bg: 'rgba(34,197,94,0.12)' }
-];
-
 // Format seconds as MM:SS
 const formatTime = (seconds) => {
   const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -123,7 +95,7 @@ const InterviewSession = () => {
   const [evaluation, setEvaluation] = useState(null);
   const [error, setError] = useState('');
   const [showHint, setShowHint] = useState(false);
-  const [confidence, setConfidence] = useState(null);
+  const [, setConfidence] = useState(null);
 
   // Server-authoritative timestamp timer state
   const [serverClockOffset, setServerClockOffset] = useState(0);
@@ -158,11 +130,10 @@ const InterviewSession = () => {
   // Speech Recognition state
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState('');
-  const [speechLang, setSpeechLang] = useState('en-US');
+  const [, setSpeechLang] = useState('en-US');
   const [interimText, setInterimText] = useState('');
   const recognitionRef = useRef(null);
   const finalTranscriptRef = useRef('');
-  const baseAnswerRef = useRef('');
   const spokenQuestionIdsRef = useRef(new Set()); // Strict rerender deduplication
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
@@ -195,7 +166,7 @@ const InterviewSession = () => {
       // Camera is currently on — stop it
       try {
         cameraStreamRef.current.getVideoTracks().forEach(track => track.stop());
-      } catch (e) {}
+      } catch { /* ignore track stop error */ }
       setCameraStream(null);
       setIsCameraOn(false);
       setCameraError('');
@@ -308,20 +279,20 @@ const InterviewSession = () => {
       if (speechTimeoutRef.current) clearTimeout(speechTimeoutRef.current);
       voiceManager.cancel();
       if (activeRecognitionRef.current) {
-        try { activeRecognitionRef.current.abort(); } catch (e) {}
+        try { activeRecognitionRef.current.abort(); } catch { /* ignore */ }
         activeRecognitionRef.current = null;
       }
       if (recognitionRef.current) {
-        try { recognitionRef.current.abort(); } catch (e) {}
+        try { recognitionRef.current.abort(); } catch { /* ignore */ }
       }
       if (mediaStreamRef.current) {
-        try { mediaStreamRef.current.getTracks().forEach((track) => track.stop()); } catch (e) {}
+        try { mediaStreamRef.current.getTracks().forEach((track) => track.stop()); } catch { /* ignore */ }
       }
       if (cameraStreamRef.current) {
-        try { cameraStreamRef.current.getTracks().forEach((track) => track.stop()); } catch (e) {}
+        try { cameraStreamRef.current.getTracks().forEach((track) => track.stop()); } catch { /* ignore */ }
       }
       if (audioContextRef.current) {
-        try { audioContextRef.current.close(); } catch (e) {}
+        try { audioContextRef.current.close(); } catch { /* ignore */ }
       }
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);
@@ -416,7 +387,7 @@ const InterviewSession = () => {
     if (activeRecognitionRef.current) {
       try {
         activeRecognitionRef.current.abort();
-      } catch (e) {}
+      } catch { /* ignore track stop error */ }
       activeRecognitionRef.current = null;
     }
 
@@ -459,7 +430,7 @@ const InterviewSession = () => {
     if (activeRecognitionRef.current) {
       try {
         activeRecognitionRef.current.abort();
-      } catch (e) {}
+      } catch { /* ignore track stop error */ }
       activeRecognitionRef.current = null;
     }
 
@@ -604,9 +575,6 @@ const InterviewSession = () => {
   }, [syncAnswerState]);
 
   safeStartRecognitionRef.current = safeStartRecognition;
-
-  // Backwards compatibility alias
-  const startSpeechRecognition = safeStartRecognition;
 
   // Toggle Microphone Mute
   const handleToggleMic = () => {
@@ -878,7 +846,7 @@ const InterviewSession = () => {
     isMicMutedRef.current = true;
     safeStopRecognition(true);
     if (cameraStreamRef.current) {
-      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
       setCameraStream(null);
     }
     showDeviceModalRef.current = false;
@@ -1094,10 +1062,10 @@ const InterviewSession = () => {
     safeStopRecognition(true);
     voiceManager.cancel();
     if (mediaStreamRef.current) {
-      try { mediaStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { mediaStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
     }
     if (cameraStreamRef.current) {
-      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { cameraStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
     }
     try {
       await api.post(`/interviews/${id}/finish`);

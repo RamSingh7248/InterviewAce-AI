@@ -42,7 +42,7 @@ class VoiceManager {
         try {
           this.synth.pause();
           this.synth.resume();
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
     }, 10000);
   }

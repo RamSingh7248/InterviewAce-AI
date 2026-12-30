@@ -9,7 +9,7 @@ export const ThemeProvider = ({ children }) => {
   const [theme, setThemeState] = useState(() => {
     try {
       return localStorage.getItem(THEME_KEY) || 'system';
-    } catch (e) {
+    } catch {
       return 'system';
     }
   });
@@ -24,7 +24,7 @@ export const ThemeProvider = ({ children }) => {
           : 'light';
       }
       return stored === 'light' ? 'light' : 'dark';
-    } catch (e) {
+    } catch {
       return 'dark';
     }
   });

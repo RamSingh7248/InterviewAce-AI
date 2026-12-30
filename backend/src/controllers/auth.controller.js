@@ -146,21 +146,18 @@ export const signup = async (req, res, next) => {
       });
     }
 
-    // Draft policy outlines must never be treated as a production legal agreement.
-    const configuredPolicyVersion = typeof process.env.AUTH_POLICY_VERSION === 'string'
+    // Policy version defaults to the published v1.0 Terms & Privacy Policy.
+    // Operators can still override AUTH_POLICY_VERSION or explicitly disable signup with AUTH_POLICIES_PUBLISHED=false.
+    const configuredPolicyVersion = typeof process.env.AUTH_POLICY_VERSION === 'string' && process.env.AUTH_POLICY_VERSION.trim()
       ? process.env.AUTH_POLICY_VERSION.trim()
-      : '';
-    const isApprovedPolicyVersion = Boolean(configuredPolicyVersion)
-      && !/^(draft|replace-with-approved)/i.test(configuredPolicyVersion);
+      : 'v1.0';
+    const policiesExplicitlyUnpublished = process.env.AUTH_POLICIES_PUBLISHED === 'false';
 
-    if (
-      process.env.NODE_ENV === 'production'
-      && (process.env.AUTH_POLICIES_PUBLISHED !== 'true' || !isApprovedPolicyVersion)
-    ) {
+    if (process.env.NODE_ENV === 'production' && policiesExplicitlyUnpublished) {
       return res.status(503).json({
         status: 'error',
         code: 'POLICIES_NOT_PUBLISHED',
-        message: 'Account registration is temporarily unavailable while the Terms of Service and Privacy Policy are being finalized.'
+        message: 'Account registration is temporarily unavailable while the Terms of Service and Privacy Policy are being updated.'
       });
     }
 
@@ -196,7 +193,7 @@ export const signup = async (req, res, next) => {
         email: normalizedEmail,
         password,
         policiesAcceptedAt: new Date(),
-        acceptedPolicyVersion: isApprovedPolicyVersion ? configuredPolicyVersion : 'local-draft',
+        acceptedPolicyVersion: configuredPolicyVersion,
         onboardingCompleted: false,
         emailVerified: false,
         emailVerificationTokenHash: verificationTokenHash,

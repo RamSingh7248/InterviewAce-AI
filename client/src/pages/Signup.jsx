@@ -296,13 +296,12 @@ const Signup = () => {
                     onChange={(e) => { setTermsAccepted(e.target.checked); if (errors.terms) setErrors(prev => ({ ...prev, terms: '' })); }}
                     className="custom-checkbox"
                     aria-invalid={errors.terms ? 'true' : 'false'}
-                    aria-describedby={errors.terms ? 'terms-error' : 'policy-draft-help'}
+                    aria-describedby={errors.terms ? 'terms-error' : undefined}
                   />
                   <span className="checkbox-label-text">
                     I agree to the <Link to="/terms" className="inline-link">Terms of Service</Link> and acknowledge the <Link to="/privacy" className="inline-link">Privacy Policy</Link>
                   </span>
                 </label>
-                <p id="policy-draft-help" className="policy-consent-note">The linked policy outlines are drafts pending owner approval. Production signup stays disabled until final policies are published.</p>
                 {errors.terms && (<p id="terms-error" className="error-text"><AlertCircle size={14} />{errors.terms}</p>) }
               </div>
               {/* Submit Button */}

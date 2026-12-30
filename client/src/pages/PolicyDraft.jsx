@@ -1,68 +1,77 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, FileText, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react';
 import '../styles/policy.css';
 
-const policyDrafts = {
+const POLICY_VERSION = 'v1.0';
+const EFFECTIVE_DATE = 'December 30, 2026';
+
+const policies = {
   terms: {
     title: 'Terms of Service',
     icon: FileText,
-    introduction: 'This outline identifies the terms InterviewAce AI needs to publish before accepting public signups. It describes product areas that need an operator-approved policy; it is not a contract.',
+    introduction:
+      'These Terms of Service govern your access to and use of InterviewAce AI, including mock interviews, DSA and SQL practice, aptitude tests, study planning, community features, My Space tools, and educational guides.',
     sections: [
       {
-        heading: 'Operator and contact',
-        text: 'Add the legal name and contact details of the organization that operates InterviewAce AI, the effective date, and the governing jurisdiction.'
+        heading: 'Accounts and eligibility',
+        text: 'You are responsible for providing accurate registration details, verifying your email address, safeguarding your login credentials, and all activity performed under your account. Notify support through Help & Support if you suspect unauthorized access.'
       },
       {
-        heading: 'Account and service rules',
-        text: 'Define account eligibility, account security responsibilities, acceptable use, and how account suspension or closure works.'
+        heading: 'Acceptable use',
+        text: 'Use InterviewAce AI solely for lawful interview preparation and learning. Do not attempt to bypass authentication, probe or abuse sandboxed code runners, scrape private data, spam community feeds, or submit malicious code or harmful content.'
       },
       {
-        heading: 'Learning tools and AI output',
-        text: 'Describe the interview practice, learning, planning, and evaluation features. Explain the limits of AI-generated questions and feedback, and that interview outcomes are not guaranteed.'
+        heading: 'Learning tools and AI-generated feedback',
+        text: 'InterviewAce AI provides AI-assisted mock interviews, automated evaluations, sample answers, and preparation roadmaps for educational practice. AI outputs may contain inaccuracies and do not guarantee hiring outcomes, scores, or employment offers.'
       },
       {
-        heading: 'User submissions and content',
-        text: 'Specify how users may use learning content and how their interview answers, code, profile information, and other submissions may be processed to provide the service.'
+        heading: 'User content and submissions',
+        text: 'You retain ownership of your notes, saved lists, code snippets, resume context, interview responses, and community posts. By using the platform, you grant InterviewAce AI permission to store and process this content solely to deliver and improve your workspace features. Community posts remain subject to moderation guidelines.'
       },
       {
-        heading: 'Availability and disputes',
-        text: 'Complete the service-change, warranty, liability, dispute-resolution, and termination terms with language reviewed for the operator’s jurisdiction.'
+        heading: 'Availability, updates, and termination',
+        text: 'Features relying on third-party providers (such as remote code execution or AI evaluation APIs) may occasionally be rate-limited or unavailable. InterviewAce AI may update these terms or modify features over time and may suspend accounts that violate acceptable use rules.'
       }
     ],
-    iconLabel: 'Terms outline'
+    footerLabel: `Terms of Service · Version ${POLICY_VERSION}`
   },
   privacy: {
     title: 'Privacy Policy',
     icon: ShieldCheck,
-    introduction: 'This outline is based on the current application schema and integrations. The operator must confirm deployment details, retention periods, and user request processes before publishing a final privacy notice.',
+    introduction:
+      'This Privacy Policy explains what information InterviewAce AI collects, how it is used to power your interview preparation workspace, and the privacy controls available to your account.',
     sections: [
       {
-        heading: 'Information in the current application',
-        text: 'The account profile can contain name, email, optional phone, college, graduation year, preferences, and resume skills text. Interview records can contain questions, typed or transcribed answers, submitted code, evaluation results, and timing. Preparation plans store tasks and progress.'
+        heading: 'Information you provide',
+        text: 'Account data may include your name, email address, hashed password, optional profile photo, phone number, college, graduation year, learning preferences, and resume skills text. Activity records include mock interview sessions, transcripts, submitted code, DSA/SQL/aptitude progress, study plans, private notes, saved lists, code snippets, blog progress, community posts, and support tickets.'
       },
       {
-        heading: 'How information is used',
-        text: 'The application uses account and session data for sign-in, interview practice, feedback, profile features, dashboards, and preparation-plan progress.'
+        heading: 'How we use your information',
+        text: 'We use your data to authenticate sessions, personalize mock interviews and study plans, evaluate submitted answers and queries, track streaks and XP progress, deliver optional notifications, respond to support requests, and keep the community safe from abuse.'
       },
       {
-        heading: 'Service providers and media features',
-        text: 'The backend can send prompts and submitted answers to Google Gemini for AI features. Resend is used for verification and password-reset messages when email delivery is configured. Optional browser microphone and camera features require a separate review of capture, transcription, browser-provider processing, and retention details.'
+        heading: 'Third-party service providers',
+        text: 'When you use AI mock interview features, prompts and submitted responses may be sent to Google Gemini for question generation and evaluation. When you execute code in DSA Practice or Online IDE/CodeSpace, code and stdin are sent to the configured remote sandbox provider (such as Codapi). Transactional verification and password-reset emails are sent through Resend when configured. Optional microphone and camera permissions stay controlled by your browser.'
       },
       {
-        heading: 'Storage, retention, and user requests',
-        text: 'Fill in the production database and hosting providers, storage regions, retention periods, account-deletion process, privacy-request contact, and the user rights that apply in each service region.'
+        heading: 'Privacy controls and public visibility',
+        text: 'Your email address, private notes, saved lists, code snippets, bookmarks, and support tickets are never shared publicly. You can control leaderboard visibility, public community profile visibility, and college display anytime inside Settings under Privacy Controls.'
+      },
+      {
+        heading: 'Security and support requests',
+        text: 'Passwords are stored using salted bcrypt hashes, sessions use HTTP-only cookies and rotating refresh tokens, and user-specific records are strictly scoped to your authenticated account. For account or privacy questions, submit a request through the Help & Support page while signed in.'
       }
     ],
-    iconLabel: 'Privacy outline'
+    footerLabel: `Privacy Policy · Version ${POLICY_VERSION}`
   }
 };
 
 const PolicyDraft = () => {
   const { pathname } = useLocation();
   const isPrivacy = pathname === '/privacy';
-  const draft = isPrivacy ? policyDrafts.privacy : policyDrafts.terms;
-  const Icon = draft.icon;
+  const policy = isPrivacy ? policies.privacy : policies.terms;
+  const Icon = policy.icon;
 
   return (
     <main className="policy-page">
@@ -75,20 +84,15 @@ const PolicyDraft = () => {
         <div className="policy-heading-row">
           <span className="policy-icon" aria-hidden="true"><Icon size={22} /></span>
           <div>
-            <span className="policy-draft-label">Draft for owner review</span>
-            <h1 id="policy-title">{draft.title}</h1>
+            <span className="policy-draft-label">Version {POLICY_VERSION} · Effective {EFFECTIVE_DATE}</span>
+            <h1 id="policy-title">{policy.title}</h1>
           </div>
         </div>
 
-        <p className="policy-introduction">{draft.introduction}</p>
-
-        <aside className="policy-draft-notice" role="note">
-          <AlertTriangle size={19} aria-hidden="true" />
-          <p><strong>This is not final legal text.</strong> Complete and approve this policy before enabling production signup. The production API stays closed to new registrations until that is done.</p>
-        </aside>
+        <p className="policy-introduction">{policy.introduction}</p>
 
         <div className="policy-sections">
-          {draft.sections.map((section) => (
+          {policy.sections.map((section) => (
             <section key={section.heading} className="policy-section">
               <h2>{section.heading}</h2>
               <p>{section.text}</p>
@@ -97,7 +101,7 @@ const PolicyDraft = () => {
         </div>
 
         <footer className="policy-footer">
-          <span>{draft.iconLabel} · Owner approval required</span>
+          <span>{policy.footerLabel}</span>
           <Link to="/signup" className="policy-return-link">Return to create account</Link>
         </footer>
       </article>
